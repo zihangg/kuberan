@@ -112,6 +112,12 @@ export function periodRange(
   }
 }
 
+/**
+ * Category filter value for transactions without a category; the API reads
+ * `category_id=none` the same way.
+ */
+export const UNCATEGORISED = "none";
+
 /** Everything the Transactions page keeps in the URL. */
 export interface TxQueryState {
   q: string;

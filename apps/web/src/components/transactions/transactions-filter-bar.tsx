@@ -20,7 +20,12 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleChip } from "@/components/ui/toggle-chip";
 import { CategoryPicker } from "@/components/transactions/category-picker";
-import { PERIOD_LABELS, type PeriodKey, type TxQueryState } from "@/lib/transaction-list";
+import {
+  PERIOD_LABELS,
+  UNCATEGORISED,
+  type PeriodKey,
+  type TxQueryState,
+} from "@/lib/transaction-list";
 import { transactionVisual } from "@/lib/domain-visuals";
 import type { Account, Category, TransactionType } from "@/types/models";
 
@@ -164,7 +169,10 @@ export function TransactionsFilterBar({
 
   const sortedAccounts = [...accounts].sort((a, b) => a.name.localeCompare(b.name));
   const account = accounts.find((a) => a.id === state.account);
-  const category = categories.find((c) => c.id === state.category);
+  const categoryLabel =
+    state.category === UNCATEGORISED
+      ? "Uncategorised"
+      : (categories.find((c) => c.id === state.category)?.name ?? "Category");
   const amountActive = !!(state.min || state.max);
   const amountLabel = amountActive
     ? `${state.min || "0"} – ${state.max || "any"}`
@@ -290,6 +298,7 @@ export function TransactionsFilterBar({
             value={state.category}
             allowNone
             noneLabel="Any category"
+            allowUncategorised
             onSelect={(id) => onChange({ category: id ?? "", page: 1 })}
           >
             <ToggleChip
@@ -298,7 +307,7 @@ export function TransactionsFilterBar({
             >
               <Tag />
               <span className="max-w-[10rem] truncate">
-                {category?.name ?? "Category"}
+                {categoryLabel}
               </span>
             </ToggleChip>
           </CategoryPicker>

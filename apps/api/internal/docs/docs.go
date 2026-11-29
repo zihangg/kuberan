@@ -956,8 +956,8 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "type": "integer",
-                        "description": "Filter by category ID",
+                        "type": "string",
+                        "description": "Filter by category ID; \"none\" keeps only uncategorized transactions",
                         "name": "category_id",
                         "in": "query"
                     },
@@ -6358,8 +6358,8 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "type": "integer",
-                        "description": "Filter by category ID",
+                        "type": "string",
+                        "description": "Filter by category ID; \"none\" keeps only uncategorized transactions",
                         "name": "category_id",
                         "in": "query"
                     },

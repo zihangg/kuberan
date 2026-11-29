@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { UNCATEGORISED } from "@/lib/transaction-list";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Tile } from "@/components/ui/tile";
 import {
@@ -56,6 +57,11 @@ interface CategoryPickerProps {
   allowNone?: boolean;
   /** Label of that row (a filter says "Any category"). */
   noneLabel?: string;
+  /**
+   * Filters only: also offer an "Uncategorised" row, which selects
+   * `UNCATEGORISED` (the API's `category_id=none`).
+   */
+  allowUncategorised?: boolean;
   /** The trigger element (rendered `asChild`). */
   children: ReactNode;
   open?: boolean;
@@ -71,6 +77,7 @@ export function CategoryPicker({
   onSelect,
   allowNone = true,
   noneLabel = "No category",
+  allowUncategorised = false,
   children,
   open,
   onOpenChange,
@@ -99,7 +106,13 @@ export function CategoryPicker({
             <CommandEmpty>No categories found.</CommandEmpty>
             {allowNone && (
               <CommandItem
-                value="__none__ no category uncategorised"
+                // In a filter the none row means "any", so it must not
+                // match a search for "uncategorised".
+                value={
+                  allowUncategorised
+                    ? "__none__ any category"
+                    : "__none__ no category uncategorised"
+                }
                 onSelect={() => {
                   onSelect(null);
                   setOpen(false);
@@ -107,6 +120,18 @@ export function CategoryPicker({
               >
                 <span className="text-muted-foreground">{noneLabel}</span>
                 {!value && <Check className="ml-auto size-4" />}
+              </CommandItem>
+            )}
+            {allowUncategorised && (
+              <CommandItem
+                value="__uncategorised__ uncategorised uncategorized no category"
+                onSelect={() => {
+                  onSelect(UNCATEGORISED);
+                  setOpen(false);
+                }}
+              >
+                <span>Uncategorised</span>
+                {value === UNCATEGORISED && <Check className="ml-auto size-4" />}
               </CommandItem>
             )}
             {flat.map((c) => (
