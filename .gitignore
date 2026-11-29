@@ -78,3 +78,6 @@ current-*.png
 
 # Lavish review artifacts
 .lavish/
+
+# Deploy state (image tags of the current and previous deploy)
+deploy/state/

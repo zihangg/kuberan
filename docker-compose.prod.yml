@@ -1,5 +1,7 @@
-# Production stack. Run via deploy/deploy.sh, which builds images tagged by git
-# SHA, backs up, migrates and starts everything health-gated. Every
+# Production stack. Run via deploy/deploy.sh, which builds only the images
+# whose source changed (each tagged by its own source hash, exported as
+# API_TAG, WEB_TAG, BOT_TAG, ORACLE_TAG, BACKUP_TAG), backs up, migrates and
+# starts everything health-gated. Every
 # ${VAR} below is interpolated from .env.prod (deploy.sh passes
 # --env-file .env.prod and also symlinks it to .env so ad-hoc
 # `docker compose -f docker-compose.prod.yml ...` commands see the same values).
@@ -87,7 +89,7 @@ services:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
-    image: kuberan-api:${IMAGE_TAG:-latest}
+    image: kuberan-api:${API_TAG:-latest}
     restart: unless-stopped
     read_only: true
     tmpfs: *tmpfs
@@ -171,7 +173,7 @@ services:
     # Same image as api (built by the api service); run the MCP binary.
     # The MCP server is an OAuth Resource Server: it validates Hydra-issued
     # access tokens offline against Hydra's JWKS.
-    image: kuberan-api:${IMAGE_TAG:-latest}
+    image: kuberan-api:${API_TAG:-latest}
     pull_policy: never
     entrypoint: ["/mcp"]
     restart: unless-stopped
@@ -307,7 +309,7 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
         NEXT_PUBLIC_BOT_USERNAME: ${NEXT_PUBLIC_BOT_USERNAME:-KuberanFinBot}
         NEXT_PUBLIC_MCP_URL: ${NEXT_PUBLIC_MCP_URL:-}
-    image: kuberan-web:${IMAGE_TAG:-latest}
+    image: kuberan-web:${WEB_TAG:-latest}
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -338,7 +340,7 @@ services:
     build:
       context: ./apps/oracle
       dockerfile: Dockerfile
-    image: kuberan-oracle:${IMAGE_TAG:-latest}
+    image: kuberan-oracle:${ORACLE_TAG:-latest}
     read_only: true
     tmpfs: *tmpfs
     environment:
@@ -363,7 +365,7 @@ services:
     build:
       context: ./apps/bot
       dockerfile: Dockerfile
-    image: kuberan-bot:${IMAGE_TAG:-latest}
+    image: kuberan-bot:${BOT_TAG:-latest}
     read_only: true
     tmpfs: *tmpfs
     environment:
@@ -481,7 +483,7 @@ services:
     build:
       context: ./apps/backup
       dockerfile: Dockerfile
-    image: kuberan-backup:${IMAGE_TAG:-latest}
+    image: kuberan-backup:${BACKUP_TAG:-latest}
     profiles:
       - backup
     read_only: true
