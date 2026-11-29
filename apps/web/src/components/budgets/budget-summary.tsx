@@ -50,11 +50,21 @@ export function totalsByCurrency(
   );
 }
 
-function periodLabel(period: BudgetPeriod, now: Date): string {
-  const left = periodDaysLeft(period, now);
+/**
+ * The one label over a block. A lone monthly block keeps the plain label (the
+ * page header already says how many days the month has left); otherwise the
+ * label names the period, and a yearly one adds its days left.
+ */
+export function blockLabel(
+  period: BudgetPeriod,
+  mixed: boolean,
+  now: Date
+): string {
+  if (period === "monthly") return mixed ? "Spent this month" : "Spent against budgets";
+  const left = periodDaysLeft("yearly", now);
   const leftText =
     left === 0 ? "last day" : `${left} ${left === 1 ? "day" : "days"} left`;
-  return `${period === "monthly" ? "Monthly budgets" : "Yearly budgets"} · ${leftText}`;
+  return `Spent this year · ${leftText}`;
 }
 
 function nameList(names: string[]): string {
@@ -86,7 +96,7 @@ export function summarySentence(
 /**
  * "Am I OK this month / this year?": spent against everything budgeted, one
  * block per period and currency, each with the pace marker for its own cycle.
- * The period label only appears when both monthly and yearly budgets exist.
+ * Blocks of different periods are separated by a rule.
  */
 export function BudgetSummary({
   totals,
@@ -102,27 +112,19 @@ export function BudgetSummary({
     <div className="bg-card space-y-4 rounded-card border p-4 md:p-5">
       {totals.map((t, i) => {
         const elapsed = periodElapsedFraction(t.period, now);
-        const showPeriod =
-          mixed && (i === 0 || totals[i - 1].period !== t.period);
+        const newPeriod = i > 0 && totals[i - 1].period !== t.period;
         const pct = t.budgeted > 0 ? (t.spent / t.budgeted) * 100 : 0;
         const status = budgetStatus(pct);
         const diff = t.budgeted - t.spent;
         return (
           <div
             key={`${t.period}:${t.currency}`}
-            className={
-              showPeriod && i > 0 ? "space-y-3 border-t pt-4" : "space-y-3"
-            }
+            className={newPeriod ? "space-y-3 border-t pt-4" : "space-y-3"}
           >
-            {showPeriod && (
-              <p className="text-xs font-medium">{periodLabel(t.period, now)}</p>
-            )}
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="text-muted-foreground text-xs">
-                  {t.period === "yearly"
-                    ? "Spent this year against budgets"
-                    : "Spent against budgets"}
+                  {blockLabel(t.period, mixed, now)}
                 </span>
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <Money

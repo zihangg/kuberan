@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { totalsByCurrency } from "./budget-summary";
+import { blockLabel, totalsByCurrency } from "./budget-summary";
 import type { Budget, BudgetProgress } from "@/types/models";
 
 function budget(id: string, period: Budget["period"], currency = "MYR"): Budget {
@@ -54,5 +54,16 @@ describe("totalsByCurrency", () => {
       { period: "monthly", currency: "MYR", budgeted: 100, spent: 10 },
       { period: "monthly", currency: "USD", budgeted: 200, spent: 20 },
     ]);
+  });
+});
+
+describe("blockLabel", () => {
+  const now = new Date(2026, 10, 29); // 29 Nov 2026
+  it("keeps the plain label for monthly-only", () => {
+    expect(blockLabel("monthly", false, now)).toBe("Spent against budgets");
+  });
+  it("names the period when both kinds exist", () => {
+    expect(blockLabel("monthly", true, now)).toBe("Spent this month");
+    expect(blockLabel("yearly", true, now)).toBe("Spent this year · 32 days left");
   });
 });
