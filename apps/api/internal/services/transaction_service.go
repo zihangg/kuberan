@@ -678,7 +678,10 @@ func (s *transactionService) GetAccountTransactions(userID, accountID string, pa
 	}
 
 	var transactions []models.Transaction
-	if err := base.Scopes(pagination.Paginate(page)).
+	// Same preloads as GetUserTransactions: the account Activity tab shows
+	// category names and the edit dialog needs account names and currencies.
+	if err := base.Preload("Category").Preload("Account").Preload("ToAccount").
+		Scopes(pagination.Paginate(page)).
 		Order("date DESC, created_at DESC").
 		Find(&transactions).Error; err != nil {
 		return nil, apperrors.Wrap(apperrors.ErrInternalServer, err)

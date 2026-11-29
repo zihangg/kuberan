@@ -321,6 +321,45 @@ func TestGetAccountTransactions(t *testing.T) {
 		}
 	})
 
+	t.Run("preloads_category_and_accounts", func(t *testing.T) {
+		db := testutil.SetupTestDB(t)
+		defer testutil.TeardownTestDB(t, db)
+		acctSvc := NewAccountService(db)
+		txSvc := NewTransactionService(db, acctSvc, nil)
+		user := testutil.CreateTestUser(t, db)
+		account := testutil.CreateTestCashAccount(t, db, user.ID)
+		other := testutil.CreateTestCashAccount(t, db, user.ID)
+		cat := testutil.CreateTestCategory(t, db, user.ID, models.CategoryTypeExpense)
+
+		tx := testutil.CreateTestTransaction(t, db, user.ID, account.ID, models.TransactionTypeExpense, 500)
+		if err := db.Model(tx).Update("category_id", cat.ID).Error; err != nil {
+			t.Fatalf("set category: %v", err)
+		}
+		transfer := testutil.CreateTestTransaction(t, db, user.ID, account.ID, models.TransactionTypeTransfer, 300)
+		if err := db.Model(transfer).Update("to_account_id", other.ID).Error; err != nil {
+			t.Fatalf("set to_account: %v", err)
+		}
+
+		result, err := txSvc.GetAccountTransactions(user.ID, account.ID, pagination.PageRequest{Page: 1, PageSize: 20}, TransactionFilter{})
+		testutil.AssertNoError(t, err)
+
+		for _, got := range result.Data {
+			if got.Account.ID != account.ID {
+				t.Errorf("transaction %s: account not preloaded", got.ID)
+			}
+			switch got.ID {
+			case tx.ID:
+				if got.Category == nil || got.Category.Name != cat.Name {
+					t.Errorf("expected category %q preloaded, got %+v", cat.Name, got.Category)
+				}
+			case transfer.ID:
+				if got.ToAccount == nil || got.ToAccount.ID != other.ID {
+					t.Errorf("expected to_account preloaded on transfer")
+				}
+			}
+		}
+	})
+
 	t.Run("pagination", func(t *testing.T) {
 		db := testutil.SetupTestDB(t)
 		defer testutil.TeardownTestDB(t, db)
