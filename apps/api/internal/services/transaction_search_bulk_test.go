@@ -122,6 +122,26 @@ func TestTransactionFilters_SharedAndAttachment(t *testing.T) {
 	}
 }
 
+func TestTransactionFilters_Uncategorized(t *testing.T) {
+	e := newRecEnv(t)
+	user := e.user.ID
+	cat := testutil.CreateTestCategory(t, e.db, user, models.CategoryTypeExpense)
+
+	none, err := e.txn.CreateTransaction(user, e.cash.ID, nil, models.TransactionTypeExpense, 1000, "no category", time.Now(), TransactionMeta{})
+	testutil.AssertNoError(t, err)
+	tagged, err := e.txn.CreateTransaction(user, e.cash.ID, &cat.ID, models.TransactionTypeExpense, 2000, "tagged", time.Now(), TransactionMeta{})
+	testutil.AssertNoError(t, err)
+
+	got := searchIDs(t, e.txn, user, TransactionFilter{CategoryID: strp(UncategorizedFilter)})
+	if !got[none.ID] || got[tagged.ID] {
+		t.Errorf("category_id=none: %v", got)
+	}
+	got = searchIDs(t, e.txn, user, TransactionFilter{CategoryID: &cat.ID})
+	if len(got) != 1 || !got[tagged.ID] {
+		t.Errorf("category_id=%s: %v", cat.ID, got)
+	}
+}
+
 func TestTransactionNotesAndSource(t *testing.T) {
 	e := newRecEnv(t)
 	user := e.user.ID

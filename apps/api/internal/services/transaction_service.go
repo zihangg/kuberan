@@ -712,7 +712,11 @@ func applyTransactionFilters(q *gorm.DB, f TransactionFilter) *gorm.DB {
 		q = q.Where("type = ?", *f.Type)
 	}
 	if f.CategoryID != nil {
-		q = q.Where("category_id = ?", *f.CategoryID)
+		if *f.CategoryID == UncategorizedFilter {
+			q = q.Where("category_id IS NULL")
+		} else {
+			q = q.Where("category_id = ?", *f.CategoryID)
+		}
 	}
 	if f.MinAmount != nil {
 		q = q.Where("amount >= ?", *f.MinAmount)
