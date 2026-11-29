@@ -1,9 +1,11 @@
+import { UNCATEGORISED } from "@/lib/transaction-list";
 import type { Cashflow, SpendingByCategoryItem } from "@/types/api";
 
 /**
  * Link to Transactions filtered the way an Insights mark describes it.
  * Query names: `category_id`, `type` (`expense` | `income`), `from` and `to`
- * (local YYYY-MM-DD, both inclusive).
+ * (local YYYY-MM-DD, both inclusive). `categoryId: null` is the uncategorised
+ * slice and links to `category_id=none`; leave it out for every category.
  */
 export function transactionsHref(filter: {
   from?: string;
@@ -12,7 +14,8 @@ export function transactionsHref(filter: {
   categoryId?: string | null;
 }): string {
   const params = new URLSearchParams();
-  if (filter.categoryId) params.set("category_id", filter.categoryId);
+  if (filter.categoryId === null) params.set("category_id", UNCATEGORISED);
+  else if (filter.categoryId) params.set("category_id", filter.categoryId);
   if (filter.type) params.set("type", filter.type);
   if (filter.from) params.set("from", filter.from);
   if (filter.to) params.set("to", filter.to);

@@ -44,7 +44,7 @@ describe("transactionsHref", () => {
       "/transactions?category_id=c1&type=expense&from=2026-10-01&to=2026-10-31"
     );
     expect(transactionsHref({ categoryId: null, type: "income" })).toBe(
-      "/transactions?type=income"
+      "/transactions?category_id=none&type=income"
     );
   });
 });
