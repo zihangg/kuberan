@@ -74,10 +74,12 @@ For Supabase, follow Option B in [database-setup.md](database-setup.md).
 ./deploy/deploy.sh
 ```
 
-It checks `JWT_SECRET` and `CORS_ORIGIN`, builds images tagged with the git SHA,
-takes a pre-migration backup (when the `backup` profile is on), runs the
-migrations, starts every service and waits for health. It prints rollback
-instructions if anything fails. The first build takes several minutes.
+It checks `JWT_SECRET` and `CORS_ORIGIN`, builds the images whose source
+changed since the last deploy, takes a pre-migration backup (when the `backup`
+profile is on), runs the migrations, restarts the services whose image or
+config changed and waits for health. It prints rollback instructions if
+anything fails; `./deploy/rollback.sh` returns to the previous deploy. The
+first build takes several minutes.
 
 Check it from the host:
 

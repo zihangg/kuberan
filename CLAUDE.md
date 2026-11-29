@@ -17,7 +17,7 @@ Monorepo with six applications:
 │   ├── oracle/       # Go price-ingestion + snapshot worker (own Go module, uses the pipeline API)
 │   ├── backup/       # Cron-based pg_dump backup service (shell + supercronic)
 │   └── site/         # Static landing page (plain HTML/CSS, no build; deployed separately so a self-hosted instance never serves marketing)
-├── deploy/           # Deployment scripts (deploy.sh, setup-vps.sh) and deploy/demo/ (nightly reset job for the public demo)
+├── deploy/           # Deployment scripts (deploy.sh builds/restarts only changed images, rollback.sh, setup-vps.sh) and deploy/demo/ (nightly reset job for the public demo)
 ├── docs/             # Documentation: self-hosting.md, telegram-bot.md, connect-ai-assistant.md, mcp-oauth.md, database-setup.md, backup-and-dr.md, receipts.md, csv-import.md, ibkr-import.md, multi-currency.md, public-demo.md, screenshots.md
 ├── ory/              # Ory Hydra (OAuth 2.1 authorization server) config
 ├── plans/            # Architecture and upgrade plans

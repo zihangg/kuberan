@@ -1,14 +1,28 @@
 #!/usr/bin/env bash
 #
-# Production deploy: build images tagged with the git SHA, back up the
-# database, run migrations, start everything health-gated, and keep the last
-# few image tags for rollback.
+# Production deploy: build the images whose source changed, back up the
+# database, run migrations, start everything health-gated (compose recreates
+# only the containers whose image or config changed), and keep the last few
+# image tags for rollback.
+#
+# Each image is tagged by its own source, not by the commit: a hash of its
+# app directory in HEAD (`git rev-parse HEAD:apps/<app>`) plus its resolved
+# compose `build:` block (so a change to the web's NEXT_PUBLIC_* build args
+# also rebuilds it). An image whose tag already exists is not rebuilt, and its
+# containers keep running. Uncommitted changes under an app directory get a
+# unique `-dirty-<time>` tag and are always rebuilt.
+#
+# The deployed tags are recorded in deploy/state/deployed.env (the one before
+# in deploy/state/previous.env); ./deploy/rollback.sh returns to them.
 #
 # Usage: ./deploy/deploy.sh
 #
 # Environment overrides:
 #   SKIP_BACKUP=1        skip the pre-migration backup (NOT recommended)
-#   KEEP_IMAGES=3        image tags to keep per service for rollback
+#   FORCE_BUILD=1        rebuild every image (pulling newer base images), e.g.
+#                        for base-image security updates
+#   KEEP_IMAGES=3        image tags to keep per service for rollback (on top
+#                        of the deployed and previous ones)
 #   WAIT_TIMEOUT=300     seconds to wait for services to become healthy
 #
 # -E: the ERR trap (rollback instructions) also fires inside functions.
@@ -18,8 +32,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 KEEP_IMAGES="${KEEP_IMAGES:-3}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-300}"
-# Images built by docker-compose.prod.yml (mcp reuses kuberan-api).
-IMAGES=(kuberan-api kuberan-web kuberan-bot kuberan-oracle kuberan-backup)
+# Services that build an image in docker-compose.prod.yml, each from
+# apps/<service> into kuberan-<service>:${<SERVICE>_TAG} (mcp reuses the api's).
+BUILT_SERVICES=(api web bot oracle backup)
+STATE_DIR="deploy/state"
 # Run-to-completion services: excluded from the health-gated wait.
 ONE_SHOT_SERVICES=" hydra-migrate minio-init oracle "
 # Backup service uid (apps/backup/Dockerfile); owns ./backups.
@@ -65,30 +81,70 @@ COMPOSE=(docker compose -f docker-compose.prod.yml --env-file .env.prod)
 
 GIT_SHA="$(git rev-parse --short=12 HEAD)"
 
-# The image tag the running api uses, i.e. what a rollback returns to.
-PREVIOUS_TAG=""
-API_CONTAINER="$("${COMPOSE[@]}" ps -q api 2>/dev/null | head -n 1 || true)"
-if [ -n "$API_CONTAINER" ]; then
-    RUNNING_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$API_CONTAINER" 2>/dev/null || true)"
-    PREVIOUS_TAG="${RUNNING_IMAGE##*:}"
-fi
-if [ "$PREVIOUS_TAG" = "$GIT_SHA" ]; then
-    PREVIOUS_TAG=""  # redeploying the same commit
-elif [ -z "$PREVIOUS_TAG" ] || [ "$PREVIOUS_TAG" = "latest" ]; then
-    # Deploys before SHA tagging only had `latest`, which this deploy moves.
-    # Pin the current images under a stable tag so they survive as the
-    # rollback target instead of becoming dangling and being pruned.
-    PREVIOUS_TAG=""
-    if docker image inspect kuberan-api:latest >/dev/null 2>&1; then
-        PREVIOUS_TAG="pre-${GIT_SHA}"
-        for img in "${IMAGES[@]}"; do
-            if docker image inspect "${img}:latest" >/dev/null 2>&1; then
-                docker tag "${img}:latest" "${img}:${PREVIOUS_TAG}"
+image_of() { echo "kuberan-$1"; }
+tag_var() { echo "$(echo "$1" | tr '[:lower:]' '[:upper:]')_TAG"; }
+image_exists() { docker image inspect "$1" >/dev/null 2>&1; }
+
+# Every profile enabled, for reading any service's config.
+ALL_PROFILES=()
+while IFS= read -r p; do ALL_PROFILES+=(--profile "$p"); done \
+    < <("${COMPOSE[@]}" config --profiles)
+
+# A service's resolved `build:` block (context, dockerfile, args).
+build_config() {
+    "${COMPOSE[@]}" "${ALL_PROFILES[@]}" config "$1" | awk -v svc="$1" '
+        $0 == "  " svc ":" { in_svc = 1; next }
+        in_svc && /^  [^ ]/ { in_svc = 0 }
+        in_svc && $0 == "    build:" { in_build = 1; print; next }
+        in_build && /^ {0,4}[^ ]/ { in_build = 0 }
+        in_build { print }'
+}
+
+source_tag() {
+    local svc="$1" tree cfg hash
+    tree="$(git rev-parse "HEAD:apps/${svc}")"
+    cfg="$(build_config "$svc")"
+    if [ -z "$cfg" ]; then
+        echo "ERROR: no build config found for service '${svc}' in docker-compose.prod.yml" >&2
+        return 1
+    fi
+    hash="$(printf '%s\n%s\n' "$tree" "$cfg" | sha256sum | cut -c1-12)"
+    if [ -n "$(git status --porcelain -- "apps/${svc}")" ]; then
+        hash="${hash}-dirty-$(date +%Y%m%d%H%M%S)"
+    fi
+    echo "$hash"
+}
+
+# Tags for this deploy, exported for compose interpolation.
+declare -A TAGS
+for svc in "${BUILT_SERVICES[@]}"; do
+    TAGS[$svc]="$(source_tag "$svc")"
+    export "$(tag_var "$svc")=${TAGS[$svc]}"
+done
+
+mkdir -p "$STATE_DIR"
+# The tags of the running deploy, i.e. what a rollback returns to.
+if [ ! -f "$STATE_DIR/deployed.env" ]; then
+    # First deploy with per-service tags: the running images are `latest`
+    # (or a commit SHA that `latest` also points at), which this deploy
+    # moves. Pin them under a stable tag so they survive as the rollback
+    # target instead of becoming dangling and being pruned.
+    {
+        echo "# Synthesized by deploy.sh from the images tagged latest."
+        for svc in "${BUILT_SERVICES[@]}"; do
+            img="$(image_of "$svc")"
+            if image_exists "${img}:latest"; then
+                docker tag "${img}:latest" "${img}:pre-${GIT_SHA}"
+                echo "$(tag_var "$svc")=pre-${GIT_SHA}"
             fi
         done
+    } > "$STATE_DIR/deployed.env.tmp"
+    if grep -q '_TAG=' "$STATE_DIR/deployed.env.tmp"; then
+        mv "$STATE_DIR/deployed.env.tmp" "$STATE_DIR/deployed.env"
+    else
+        rm -f "$STATE_DIR/deployed.env.tmp"  # fresh install: nothing to return to
     fi
 fi
-export IMAGE_TAG="$GIT_SHA"
 PREDEPLOY_BACKUP=""
 
 on_failure() {
@@ -100,12 +156,11 @@ on_failure() {
     echo "  ${COMPOSE[*]} ps"
     echo "  ${COMPOSE[*]} logs --tail=200 <service>"
     echo ""
-    if [ -n "$PREVIOUS_TAG" ]; then
-        echo "Roll back to the previous images (${PREVIOUS_TAG}):"
-        echo "  for i in ${IMAGES[*]}; do docker image inspect \$i:${PREVIOUS_TAG} >/dev/null 2>&1 && docker tag \$i:${PREVIOUS_TAG} \$i:latest; done"
-        echo "  IMAGE_TAG=${PREVIOUS_TAG} ${COMPOSE[*]} up -d --no-build"
+    if [ -f "$STATE_DIR/deployed.env" ]; then
+        echo "Roll back to the last successful deploy's images:"
+        echo "  ./deploy/rollback.sh $STATE_DIR/deployed.env"
     else
-        echo "No previous SHA-tagged images found; roll back by checking out the"
+        echo "No previous deploy is recorded; roll back by checking out the"
         echo "previous commit (git checkout <sha>) and re-running ./deploy/deploy.sh."
     fi
     if [ -n "$PREDEPLOY_BACKUP" ]; then
@@ -124,13 +179,32 @@ service_enabled() {
 }
 
 STAGE="build"
-echo "==> Building images (tag ${IMAGE_TAG})..."
-"${COMPOSE[@]}" build
-# The oracle sits behind a profile and is only ever started by the host cron
-# job (`compose run`), so the plain build above skips it. Build it explicitly
-# so cron picks up the new image; passing --profile here instead of above
-# avoids overriding the COMPOSE_PROFILES set in .env.prod.
-"${COMPOSE[@]}" --profile oracle build oracle
+# Build an image only when its tag is missing (or FORCE_BUILD=1). The
+# oracle sits behind a profile and is only ever started by the host cron job
+# (`compose run`), so it is built in its own call: passing --profile to the
+# main build would override the COMPOSE_PROFILES set in .env.prod.
+ENABLED_SERVICES=" $("${COMPOSE[@]}" config --services | tr '\n' ' ') "
+TO_BUILD=()
+BUILD_ORACLE=0
+for svc in "${BUILT_SERVICES[@]}"; do
+    if [ "$svc" != oracle ] && [[ "$ENABLED_SERVICES" != *" $svc "* ]]; then
+        continue  # its profile is off
+    fi
+    if [ "${FORCE_BUILD:-0}" = "1" ] || ! image_exists "$(image_of "$svc"):${TAGS[$svc]}"; then
+        echo "==> ${svc}: changed, building $(image_of "$svc"):${TAGS[$svc]}"
+        if [ "$svc" = oracle ]; then BUILD_ORACLE=1; else TO_BUILD+=("$svc"); fi
+    else
+        echo "==> ${svc}: unchanged ($(image_of "$svc"):${TAGS[$svc]})"
+    fi
+done
+BUILD_FLAGS=()
+if [ "${FORCE_BUILD:-0}" = "1" ]; then BUILD_FLAGS+=(--pull); fi
+if [ "${#TO_BUILD[@]}" -gt 0 ]; then
+    "${COMPOSE[@]}" build "${BUILD_FLAGS[@]}" "${TO_BUILD[@]}"
+fi
+if [ "$BUILD_ORACLE" = "1" ]; then
+    "${COMPOSE[@]}" --profile oracle build "${BUILD_FLAGS[@]}" oracle
+fi
 
 STAGE="database start"
 if service_enabled postgres; then
@@ -180,36 +254,57 @@ done < <("${COMPOSE[@]}" config --services)
 
 STAGE="tag images"
 # `latest` follows the running deploy so cron (`compose run oracle`) and
-# ad-hoc commands without IMAGE_TAG use the same images.
-for img in "${IMAGES[@]}"; do
-    if docker image inspect "${img}:${GIT_SHA}" >/dev/null 2>&1; then
-        docker tag "${img}:${GIT_SHA}" "${img}:latest"
-    fi
-done
+# ad-hoc commands without the *_TAG variables use the same images.
+NEW_STATE="$STATE_DIR/deployed.env.new"
+{
+    echo "# Written by deploy.sh for commit ${GIT_SHA} on $(date -u +%Y-%m-%dT%H:%M:%SZ)."
+    for svc in "${BUILT_SERVICES[@]}"; do
+        img="$(image_of "$svc")"
+        if image_exists "${img}:${TAGS[$svc]}"; then
+            docker tag "${img}:${TAGS[$svc]}" "${img}:latest"
+            echo "$(tag_var "$svc")=${TAGS[$svc]}"
+        fi
+    done
+} > "$NEW_STATE"
 
 trap - ERR
 
-echo "==> Pruning old images (keeping the last ${KEEP_IMAGES} tags per service)..."
-for img in "${IMAGES[@]}"; do
-    # Newest first; never touch `latest` or the tag just deployed.
+# Record the deploy. A redeploy that changed nothing keeps the older
+# previous.env, so a rollback still has somewhere to go.
+if [ -f "$STATE_DIR/deployed.env" ] \
+    && ! diff -q <(grep -v '^#' "$STATE_DIR/deployed.env") <(grep -v '^#' "$NEW_STATE") >/dev/null; then
+    mv "$STATE_DIR/deployed.env" "$STATE_DIR/previous.env"
+fi
+mv "$NEW_STATE" "$STATE_DIR/deployed.env"
+
+# Tags a rollback may need: never pruned.
+PROTECTED_TAGS=" $(cat "$STATE_DIR"/deployed.env "$STATE_DIR"/previous.env 2>/dev/null \
+    | grep -v '^#' | cut -d= -f2- | tr '\n' ' ') "
+
+echo "==> Pruning old images (keeping the deployed, the previous and ${KEEP_IMAGES} more tags per service)..."
+for svc in "${BUILT_SERVICES[@]}"; do
+    img="$(image_of "$svc")"
+    # Newest first; never touch `latest` or a protected tag.
     docker image ls "$img" --format '{{.CreatedAt}}\t{{.Tag}}' \
         | sort -r | cut -f2 \
         | grep -v -e '^latest$' -e '^<none>$' \
+        | while IFS= read -r tag; do
+            [[ "$PROTECTED_TAGS" == *" $tag "* ]] || echo "$tag"
+        done \
         | awk -v keep="$KEEP_IMAGES" 'NR > keep' \
         | while IFS= read -r tag; do
-            [ "$tag" = "$GIT_SHA" ] && continue
             docker image rm "${img}:${tag}" >/dev/null 2>&1 || true
         done || true
 done
-# Dangling layers only (untagged); SHA-tagged rollback images are kept.
+# Dangling layers only (untagged); tagged rollback images are kept.
 docker image prune -f >/dev/null
 
 echo "==> Done. Deployed ${GIT_SHA}. Services:"
 "${COMPOSE[@]}" ps
 
 echo ""
-if [ -n "$PREVIOUS_TAG" ]; then
-    echo "Rollback: IMAGE_TAG=${PREVIOUS_TAG} ${COMPOSE[*]} up -d --no-build"
-    echo "          (then retag latest; see docs/backup-and-dr.md#rollback)"
+if [ -f "$STATE_DIR/previous.env" ]; then
+    echo "Rollback: ./deploy/rollback.sh   (returns to $STATE_DIR/previous.env;"
+    echo "          see docs/backup-and-dr.md#rollback)"
 fi
 echo "Site should be live at ${NEXT_PUBLIC_API_URL:-https://localhost}"

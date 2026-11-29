@@ -91,7 +91,7 @@ cp .env.prod.example .env.prod   # fill in your secrets and domain
 ./deploy/deploy.sh
 ```
 
-`deploy.sh` builds the images, takes a pre-migration backup, runs database migrations and starts everything once
+`deploy.sh` builds the images that changed, takes a pre-migration backup, runs database migrations and starts everything once
 it is healthy; if a step fails it prints how to roll back. Read **[docs/self-hosting.md](docs/self-hosting.md)**
 first: it walks through every required setting, TLS, upgrades and backups. Upgrading later is the same command.
 

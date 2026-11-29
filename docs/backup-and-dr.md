@@ -297,36 +297,51 @@ otherwise every connected MCP client has to re-register and re-consent.
 
 `deploy/deploy.sh` (run from `/opt/kuberan`):
 
-1. Builds every image tagged with the short git SHA (`kuberan-api:<sha>`, ...).
+1. Builds only the images whose source changed. Each image is tagged by its
+   own source rather than by the commit: a hash of its app directory in `HEAD`
+   (`git rev-parse HEAD:apps/<app>`) plus its resolved compose `build:` block,
+   so a change to the web's `NEXT_PUBLIC_*` build args rebuilds the web too.
+   An image whose tag already exists is reused. Uncommitted changes under an
+   app directory get a unique `<hash>-dirty-<time>` tag and are always rebuilt.
+   `FORCE_BUILD=1` rebuilds everything with `--pull` (base-image updates).
 2. Starts/recreates `postgres` (self-hosted) and waits for it to be healthy.
 3. Takes a pre-migration backup (`*_predeploy_*.dump`) when the `backup`
    profile is enabled. A failed backup aborts the deploy before migrations.
    `SKIP_BACKUP=1` skips it (not recommended).
 4. Runs the migrations.
-5. `docker compose up -d --wait`: returns only once every long-running service
-   is healthy (`WAIT_TIMEOUT`, default 300 s), otherwise the deploy fails.
-6. Points `:latest` at the new images (cron's `compose run oracle` uses it),
-   keeps the newest `KEEP_IMAGES` (default 3) tags per image for rollback and
-   prunes only older tags and dangling layers.
+5. `docker compose up -d --wait`: compose recreates only the containers whose
+   image or config changed (a web-only change restarts only `web`), and
+   returns once every long-running service is healthy (`WAIT_TIMEOUT`,
+   default 300 s), otherwise the deploy fails.
+6. Points `:latest` at the deployed images (cron's `compose run oracle` uses
+   it) and records their tags in `deploy/state/deployed.env` (the deploy
+   before moves to `deploy/state/previous.env`; a redeploy that changed
+   nothing keeps it). Prunes old tags, keeping the deployed and previous ones
+   plus the newest `KEEP_IMAGES` (default 3) others per image.
 
-On any failure it prints the failing stage and the exact rollback commands.
+The compose file reads the tags from `API_TAG` (also used by `mcp`),
+`WEB_TAG`, `BOT_TAG`, `ORACLE_TAG` and `BACKUP_TAG`, each defaulting to
+`latest`, so ad-hoc `docker compose` commands use the deployed images.
+
+On any failure it prints the failing stage and the exact rollback command.
 
 ### Rollback
 
 Images only (no schema change, or a backwards-compatible one):
 
 ```sh
-docker image ls kuberan-api        # pick the previous tag
-PREV=<previous-sha>
-for i in kuberan-api kuberan-web kuberan-bot kuberan-oracle kuberan-backup; do
-  docker image inspect $i:$PREV >/dev/null 2>&1 && docker tag $i:$PREV $i:latest
-done
-IMAGE_TAG=$PREV docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --no-build
+./deploy/rollback.sh                            # the deploy before the current one
+./deploy/rollback.sh deploy/state/deployed.env  # the last successful deploy (after a failed one)
 ```
 
-The first deploy after this change tags the images that were running as
-`pre-<sha>` so they remain a rollback target. For a full rollback (compose
-file too), `git checkout <previous-sha>` and re-run `./deploy/deploy.sh`.
+It checks that every recorded image still exists, runs `up -d --no-build`
+with those tags (only the services whose image differs restart), repoints
+`:latest` and swaps the state files, so running it again undoes the rollback.
+
+The first deploy with per-service tags pins the images that were running
+(`:latest`) as `pre-<sha>` and records them as the rollback target. For a full
+rollback (compose file too), `git checkout <previous-sha>` and re-run
+`./deploy/deploy.sh`.
 
 If a migration must be undone, prefer `migrate down 1` for a single
 reversible migration:
@@ -346,9 +361,9 @@ otherwise restore the `kuberan_predeploy_<ts>.dump` taken by that deploy
 
 For an existing install upgrading to the hardened compose/deploy setup. The
 deploy itself is automatic (`git pull && ./deploy/deploy.sh`): it builds the
-api and web together, takes a pre-migration backup, runs migrations, recreates
-every service (including Hydra, so the new config applies) and waits for
-health. Before running it:
+images whose source changed, takes a pre-migration backup, runs migrations,
+recreates every service whose image or config changed (including Hydra, so
+the new config applies) and waits for health. Before running it:
 
 - **Required — edit `.env.prod`:** `JWT_SECRET` must be at least 32 bytes
   (`openssl rand -hex 32`; changing it signs everyone out once) and
@@ -412,7 +427,9 @@ Everything else below is informational.
 9. **Bot.** The bot only answers in private chats, and its container has a
    heartbeat-based healthcheck. Log level comes from `LOG_LEVEL` (default
    `INFO`).
-10. **Images are tagged by git SHA** and the last three are kept; see §6.
+10. **Images are tagged per service by a hash of their source**, only changed
+    images are rebuilt and restarted, and `./deploy/rollback.sh` returns to the
+    previous deploy; see §6.
 11. **Stricter production config.** The api, mcp and migrate binaries refuse
     to start in production unless `JWT_SECRET` is at least 32 bytes and
     `CORS_ORIGIN` lists the exact web origin(s) (no `*`); `deploy.sh`
