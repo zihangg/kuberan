@@ -89,7 +89,10 @@ export default function BudgetsPage() {
       ),
     [progressList, activeBudgets]
   );
-  const totals = useMemo(() => totalsByCurrency(activeProgress), [activeProgress]);
+  const totals = useMemo(
+    () => totalsByCurrency(activeBudgets, activeProgress),
+    [activeBudgets, activeProgress]
+  );
   const sentence = useMemo(
     () => summarySentence(activeBudgets, activeProgress),
     [activeBudgets, activeProgress]
