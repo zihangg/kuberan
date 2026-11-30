@@ -64,7 +64,9 @@ done
 
 # The rolled-back-to deploy is now the current one; the one it replaced becomes
 # previous.env, so running this again undoes the rollback.
-if [ "$(realpath "$TARGET")" != "$(realpath -m "$STATE_DIR/deployed.env")" ]; then
+# Absolute path without realpath (missing, or lacking -m, on macOS).
+abspath() { echo "$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"; }
+if [ "$(abspath "$TARGET")" != "$(abspath "$STATE_DIR/deployed.env")" ]; then
     tmp="$(mktemp "$STATE_DIR/rollback.XXXXXX")"
     cp "$TARGET" "$tmp"
     if [ -f "$STATE_DIR/deployed.env" ]; then

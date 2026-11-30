@@ -84,6 +84,12 @@ GIT_SHA="$(git rev-parse --short=12 HEAD)"
 image_of() { echo "kuberan-$1"; }
 tag_var() { echo "$(echo "$1" | tr '[:lower:]' '[:upper:]')_TAG"; }
 image_exists() { docker image inspect "$1" >/dev/null 2>&1; }
+# This deploy's tag for a service (set below as API_TAG, WEB_TAG, ...).
+# Indirection instead of an associative array: macOS ships bash 3.2.
+tag_of() { local var; var="$(tag_var "$1")"; echo "${!var}"; }
+sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi
+}
 
 # Every profile enabled, for reading any service's config.
 ALL_PROFILES=()
@@ -92,7 +98,8 @@ while IFS= read -r p; do ALL_PROFILES+=(--profile "$p"); done \
 
 # A service's resolved `build:` block (context, dockerfile, args).
 build_config() {
-    "${COMPOSE[@]}" "${ALL_PROFILES[@]}" config "$1" | awk -v svc="$1" '
+    # ${a[@]+...}: bash 3.2 treats an empty array as unset under set -u.
+    "${COMPOSE[@]}" ${ALL_PROFILES[@]+"${ALL_PROFILES[@]}"} config "$1" | awk -v svc="$1" '
         $0 == "  " svc ":" { in_svc = 1; next }
         in_svc && /^  [^ ]/ { in_svc = 0 }
         in_svc && $0 == "    build:" { in_build = 1; print; next }
@@ -108,7 +115,7 @@ source_tag() {
         echo "ERROR: no build config found for service '${svc}' in docker-compose.prod.yml" >&2
         return 1
     fi
-    hash="$(printf '%s\n%s\n' "$tree" "$cfg" | sha256sum | cut -c1-12)"
+    hash="$(printf '%s\n%s\n' "$tree" "$cfg" | sha256 | cut -c1-12)"
     if [ -n "$(git status --porcelain -- "apps/${svc}")" ]; then
         hash="${hash}-dirty-$(date +%Y%m%d%H%M%S)"
     fi
@@ -116,10 +123,9 @@ source_tag() {
 }
 
 # Tags for this deploy, exported for compose interpolation.
-declare -A TAGS
 for svc in "${BUILT_SERVICES[@]}"; do
-    TAGS[$svc]="$(source_tag "$svc")"
-    export "$(tag_var "$svc")=${TAGS[$svc]}"
+    tag="$(source_tag "$svc")"
+    export "$(tag_var "$svc")=${tag}"
 done
 
 mkdir -p "$STATE_DIR"
@@ -190,20 +196,20 @@ for svc in "${BUILT_SERVICES[@]}"; do
     if [ "$svc" != oracle ] && [[ "$ENABLED_SERVICES" != *" $svc "* ]]; then
         continue  # its profile is off
     fi
-    if [ "${FORCE_BUILD:-0}" = "1" ] || ! image_exists "$(image_of "$svc"):${TAGS[$svc]}"; then
-        echo "==> ${svc}: changed, building $(image_of "$svc"):${TAGS[$svc]}"
+    if [ "${FORCE_BUILD:-0}" = "1" ] || ! image_exists "$(image_of "$svc"):$(tag_of "$svc")"; then
+        echo "==> ${svc}: changed, building $(image_of "$svc"):$(tag_of "$svc")"
         if [ "$svc" = oracle ]; then BUILD_ORACLE=1; else TO_BUILD+=("$svc"); fi
     else
-        echo "==> ${svc}: unchanged ($(image_of "$svc"):${TAGS[$svc]})"
+        echo "==> ${svc}: unchanged ($(image_of "$svc"):$(tag_of "$svc"))"
     fi
 done
 BUILD_FLAGS=()
 if [ "${FORCE_BUILD:-0}" = "1" ]; then BUILD_FLAGS+=(--pull); fi
 if [ "${#TO_BUILD[@]}" -gt 0 ]; then
-    "${COMPOSE[@]}" build "${BUILD_FLAGS[@]}" "${TO_BUILD[@]}"
+    "${COMPOSE[@]}" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "${TO_BUILD[@]}"
 fi
 if [ "$BUILD_ORACLE" = "1" ]; then
-    "${COMPOSE[@]}" --profile oracle build "${BUILD_FLAGS[@]}" oracle
+    "${COMPOSE[@]}" --profile oracle build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} oracle
 fi
 
 STAGE="database start"
@@ -260,9 +266,9 @@ NEW_STATE="$STATE_DIR/deployed.env.new"
     echo "# Written by deploy.sh for commit ${GIT_SHA} on $(date -u +%Y-%m-%dT%H:%M:%SZ)."
     for svc in "${BUILT_SERVICES[@]}"; do
         img="$(image_of "$svc")"
-        if image_exists "${img}:${TAGS[$svc]}"; then
-            docker tag "${img}:${TAGS[$svc]}" "${img}:latest"
-            echo "$(tag_var "$svc")=${TAGS[$svc]}"
+        if image_exists "${img}:$(tag_of "$svc")"; then
+            docker tag "${img}:$(tag_of "$svc")" "${img}:latest"
+            echo "$(tag_var "$svc")=$(tag_of "$svc")"
         fi
     done
 } > "$NEW_STATE"
@@ -278,8 +284,10 @@ fi
 mv "$NEW_STATE" "$STATE_DIR/deployed.env"
 
 # Tags a rollback may need: never pruned.
-PROTECTED_TAGS=" $(cat "$STATE_DIR"/deployed.env "$STATE_DIR"/previous.env 2>/dev/null \
-    | grep -v '^#' | cut -d= -f2- | tr '\n' ' ') "
+# (previous.env is missing until the second deploy.)
+PROTECTED_TAGS=" $(for f in "$STATE_DIR/deployed.env" "$STATE_DIR/previous.env"; do
+    if [ -f "$f" ]; then grep -v '^#' "$f" | cut -d= -f2- || true; fi
+done | tr '\n' ' ') "
 
 echo "==> Pruning old images (keeping the deployed, the previous and ${KEEP_IMAGES} more tags per service)..."
 for svc in "${BUILT_SERVICES[@]}"; do
