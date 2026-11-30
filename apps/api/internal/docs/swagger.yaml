@@ -4074,10 +4074,10 @@ paths:
         in: query
         name: type
         type: string
-      - description: Filter by category ID
+      - description: Filter by category ID; "none" keeps only uncategorized transactions
         in: query
         name: category_id
-        type: integer
+        type: string
       - description: Filter by minimum amount (cents)
         in: query
         name: min_amount
@@ -7854,10 +7854,10 @@ paths:
         in: query
         name: type
         type: string
-      - description: Filter by category ID
+      - description: Filter by category ID; "none" keeps only uncategorized transactions
         in: query
         name: category_id
-        type: integer
+        type: string
       - description: Filter by minimum amount (cents)
         in: query
         name: min_amount

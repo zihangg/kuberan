@@ -8,6 +8,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { UNCATEGORISED } from "@/lib/transaction-list";
 import { localDayStartUTC, localDayEndUTC } from "@/lib/format";
 import {
   optimisticId,
@@ -161,7 +162,11 @@ function belongsOnFirstPage(
   if (filters.from_date || filters.to_date) return false;
   if (filters.account_id && filters.account_id !== tx.account_id) return false;
   if (filters.type && filters.type !== tx.type) return false;
-  if (filters.category_id && filters.category_id !== tx.category_id) return false;
+  if (filters.category_id === UNCATEGORISED) {
+    if (tx.category_id) return false;
+  } else if (filters.category_id && filters.category_id !== tx.category_id) {
+    return false;
+  }
   if (filters.min_amount !== undefined && tx.amount < filters.min_amount) return false;
   if (filters.max_amount !== undefined && tx.amount > filters.max_amount) return false;
   // Text search and shared / receipt filters are decided by the server.

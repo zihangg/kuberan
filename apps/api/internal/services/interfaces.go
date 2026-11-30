@@ -277,10 +277,16 @@ type TransactionMeta struct {
 }
 
 // TransactionFilter holds optional filter parameters for listing transactions.
+// UncategorizedFilter is the TransactionFilter.CategoryID value that keeps
+// only transactions without a category.
+const UncategorizedFilter = "none"
+
 type TransactionFilter struct {
-	FromDate   *time.Time
-	ToDate     *time.Time
-	Type       *models.TransactionType
+	FromDate *time.Time
+	ToDate   *time.Time
+	Type     *models.TransactionType
+	// CategoryID keeps one category's rows; UncategorizedFilter ("none") keeps
+	// rows that have no category.
 	CategoryID *string
 	MinAmount  *int64
 	MaxAmount  *int64

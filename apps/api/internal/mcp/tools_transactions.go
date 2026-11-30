@@ -16,7 +16,7 @@ func (s *Server) registerTransactionTools() {
 		readTool("list_transactions",
 			mcp.WithDescription("Search and list transactions with filters, newest first. Returns date, type, description, amount, category and account, plus any notes. Each amount is in its own account's currency (a transfer between currencies shows both legs); nothing here is converted. Only income and expense rows are spending or earnings: transfers, opening balances and repayments received are not. Rows added through this connector are marked."),
 			mcp.WithString("account_id", mcp.Description("Filter to a specific account ID")),
-			mcp.WithString("category_id", mcp.Description("Filter to a specific category ID")),
+			mcp.WithString("category_id", mcp.Description("Filter to a specific category ID, or \"none\" for uncategorized transactions")),
 			mcp.WithString("type", mcp.Description("Filter by type: 'income', 'expense', 'transfer', 'investment', 'reimbursement' (a repayment received for a shared expense), or 'opening_balance' (an account's starting balance, not income)")),
 			mcp.WithString("from_date", mcp.Description("Start date (YYYY-MM-DD)")),
 			mcp.WithString("to_date", mcp.Description("End date (YYYY-MM-DD)")),

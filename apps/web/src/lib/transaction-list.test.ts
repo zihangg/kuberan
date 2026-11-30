@@ -11,6 +11,7 @@ import {
   sameCurrencySum,
   serializeTxQuery,
   toFilters,
+  UNCATEGORISED,
 } from "./transaction-list";
 import type { Transaction } from "@/types/models";
 
@@ -205,6 +206,14 @@ describe("parseTxQuery links from other screens", () => {
     expect(s.category).toBe("c1");
     expect(s.account).toBe("a1");
     expect(s.type).toBe("expense");
+  });
+
+  it("carries the uncategorised filter through to the API", () => {
+    const s = parseTxQuery(new URLSearchParams("category_id=none&type=expense"));
+    expect(s.category).toBe(UNCATEGORISED);
+    expect(serializeTxQuery(s)).toBe("category=none&type=expense");
+    expect(toFilters(s, 50).category_id).toBe("none");
+    expect(activeFilterCount(s)).toBe(2);
   });
 
   it("keeps an explicit period and the page's own names", () => {
