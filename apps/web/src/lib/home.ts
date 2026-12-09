@@ -184,23 +184,34 @@ export function monthFlow(income: number, expenses: number): MonthFlow {
   return { net, overspent, savedPercent };
 }
 
-/** Most rows the Home accounts card shows: the same as the Recent card beside it. */
+/** Most rows the Home accounts card shows before a "+N more" link takes one. */
 export const HOME_ACCOUNTS_CAP = 6;
 
+/**
+ * Fewest rows the card aims for: a user who pins fewer sees their next
+ * largest accounts beneath them, so the card is not mostly empty beside Recent.
+ */
+export const HOME_ACCOUNTS_MIN = 4;
+
 export interface HomeAccountsPick<A> {
-  /** Rows to show, largest base-currency balance first. */
+  /** The headline rows (pinned, or every active account), largest first. */
   shown: A[];
-  /** Accounts left out of `shown`; the card links to the rest. */
+  /** Unpinned accounts that top the card up to HOME_ACCOUNTS_MIN rows. */
+  others: A[];
+  /** Headline accounts left out of `shown`; the card links to the rest. */
   hidden: number;
-  /** True when the rows are the user's pinned accounts. */
+  /** True when `shown` are the user's pinned accounts. */
   pinned: boolean;
+  /** Active accounts in all. */
+  total: number;
 }
 
 /**
  * The accounts on the Home card: the active pinned ones, else every active
  * one, largest absolute base-currency balance first (no rate sorts last).
  * Up to `cap` fit whole; past that, one row gives way to the "+N more" link,
- * so the card never hides a single account behind a link.
+ * so the card never hides a single account behind a link. Fewer than `min`
+ * pinned are topped up with the largest unpinned accounts.
  */
 export function pickHomeAccounts<
   A extends Pick<
@@ -210,20 +221,31 @@ export function pickHomeAccounts<
 >(
   accounts: readonly A[],
   baseCurrency: string,
-  cap: number = HOME_ACCOUNTS_CAP
+  { cap = HOME_ACCOUNTS_CAP, min = HOME_ACCOUNTS_MIN } = {}
 ): HomeAccountsPick<A> {
   const baseOf = (a: A): number | undefined =>
     a.balance_base ?? (a.currency === baseCurrency ? a.balance : undefined);
+  const rank = (list: readonly A[]) =>
+    [...list].sort(
+      (a, b) => Math.abs(baseOf(b) ?? 0) - Math.abs(baseOf(a) ?? 0)
+    );
   const active = accounts.filter((a) => a.is_active);
   const pinnedOnly = active.filter((a) => a.is_pinned);
   const pinned = pinnedOnly.length > 0;
-  const ranked = [...(pinned ? pinnedOnly : active)].sort(
-    (a, b) => Math.abs(baseOf(b) ?? 0) - Math.abs(baseOf(a) ?? 0)
-  );
+  const ranked = rank(pinned ? pinnedOnly : active);
   const take = ranked.length <= cap ? ranked.length : cap - 1;
+  const shown = ranked.slice(0, take);
+  const others = pinned
+    ? rank(active.filter((a) => !a.is_pinned)).slice(
+        0,
+        Math.max(0, min - shown.length)
+      )
+    : [];
   return {
-    shown: ranked.slice(0, take),
+    shown,
+    others,
     hidden: ranked.length - take,
     pinned,
+    total: active.length,
   };
 }

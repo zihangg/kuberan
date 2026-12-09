@@ -170,6 +170,29 @@ describe("pickHomeAccounts", () => {
     expect(r.hidden).toBe(4);
   });
 
+  it("tops up fewer than four pinned with the largest unpinned accounts", () => {
+    const r = pickHomeAccounts(
+      [
+        acct("pin", 10, { is_pinned: true }),
+        acct("small", 1),
+        acct("big", 500),
+        acct("mid", 50),
+        acct("tiny", 0),
+        acct("off", 9999, { is_active: false }),
+      ],
+      "MYR"
+    );
+    expect(names(r)).toEqual(["pin"]);
+    expect(r.others.map((a) => a.name)).toEqual(["big", "mid", "small"]);
+    expect(r.total).toBe(5);
+  });
+
+  it("does not top up four or more pinned, or the unpinned fallback", () => {
+    const four = [1, 2, 3, 4].map((n) => acct(`p${n}`, n, { is_pinned: true }));
+    expect(pickHomeAccounts([...four, acct("x", 99)], "MYR").others).toEqual([]);
+    expect(pickHomeAccounts([acct("a", 1), acct("b", 2)], "MYR").others).toEqual([]);
+  });
+
   it("falls back to every active account when nothing is pinned", () => {
     const r = pickHomeAccounts(
       [acct("a", 100), acct("b", 300), acct("gone", 900, { is_active: false })],
