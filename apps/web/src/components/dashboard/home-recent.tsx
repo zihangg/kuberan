@@ -95,6 +95,7 @@ export function HomeRecent({
       title="Recent"
       href="/transactions"
       linkLabel="All transactions"
+      className="h-auto"
     >
       {isLoading ? (
         <div className="space-y-2">

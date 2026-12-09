@@ -183,3 +183,47 @@ export function monthFlow(income: number, expenses: number): MonthFlow {
     !overspent && income > 0 ? Math.round((net / income) * 100) : null;
   return { net, overspent, savedPercent };
 }
+
+/** Most rows the Home accounts card shows: the same as the Recent card beside it. */
+export const HOME_ACCOUNTS_CAP = 6;
+
+export interface HomeAccountsPick<A> {
+  /** Rows to show, largest base-currency balance first. */
+  shown: A[];
+  /** Accounts left out of `shown`; the card links to the rest. */
+  hidden: number;
+  /** True when the rows are the user's pinned accounts. */
+  pinned: boolean;
+}
+
+/**
+ * The accounts on the Home card: the active pinned ones, else every active
+ * one, largest absolute base-currency balance first (no rate sorts last).
+ * Up to `cap` fit whole; past that, one row gives way to the "+N more" link,
+ * so the card never hides a single account behind a link.
+ */
+export function pickHomeAccounts<
+  A extends Pick<
+    Account,
+    "is_active" | "is_pinned" | "balance" | "balance_base" | "currency"
+  >,
+>(
+  accounts: readonly A[],
+  baseCurrency: string,
+  cap: number = HOME_ACCOUNTS_CAP
+): HomeAccountsPick<A> {
+  const baseOf = (a: A): number | undefined =>
+    a.balance_base ?? (a.currency === baseCurrency ? a.balance : undefined);
+  const active = accounts.filter((a) => a.is_active);
+  const pinnedOnly = active.filter((a) => a.is_pinned);
+  const pinned = pinnedOnly.length > 0;
+  const ranked = [...(pinned ? pinnedOnly : active)].sort(
+    (a, b) => Math.abs(baseOf(b) ?? 0) - Math.abs(baseOf(a) ?? 0)
+  );
+  const take = ranked.length <= cap ? ranked.length : cap - 1;
+  return {
+    shown: ranked.slice(0, take),
+    hidden: ranked.length - take,
+    pinned,
+  };
+}

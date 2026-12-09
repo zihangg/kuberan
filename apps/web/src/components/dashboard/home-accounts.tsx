@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { PriceSparkline } from "@/components/investments/price-sparkline";
 import { HomeCard } from "@/components/dashboard/home-bits";
+import { Button } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { Tile } from "@/components/ui/tile";
 import { useAccountSparklines } from "@/hooks/use-accounts";
 import { useBaseCurrency } from "@/hooks/use-profile";
 import { accountVisual } from "@/lib/domain-visuals";
+import { pickHomeAccounts } from "@/lib/home";
 import type { Account } from "@/types/models";
-
-const SHOWN = 5;
 
 const ACCOUNT_TONE = {
   cash: "accent",
@@ -20,21 +21,38 @@ const ACCOUNT_TONE = {
   fixed_deposit: "info",
 } as const;
 
-/** Pinned accounts, else the largest by base-currency balance. */
+/**
+ * Pinned accounts, else the largest by base-currency balance, capped to match
+ * the Recent card; the rest sit behind a "+N more" link to Accounts.
+ */
 export function HomeAccounts({ accounts }: { accounts: readonly Account[] }) {
   const baseCurrency = useBaseCurrency();
   const { data: sparklines } = useAccountSparklines(30);
-  // Rank by the base-currency balance; accounts with no rate sort last.
-  const baseOf = (a: Account): number | undefined =>
-    a.balance_base ?? (a.currency === baseCurrency ? a.balance : undefined);
-  const active = accounts.filter((a) => a.is_active);
-  const pinned = active.filter((a) => a.is_pinned);
-  const shown = [...(pinned.length > 0 ? pinned : active)]
-    .sort((a, b) => Math.abs(baseOf(b) ?? 0) - Math.abs(baseOf(a) ?? 0))
-    .slice(0, SHOWN);
+  const { shown, hidden, pinned } = pickHomeAccounts(accounts, baseCurrency);
+
+  if (shown.length === 0) {
+    return (
+      <HomeCard title="Accounts" className="h-auto">
+        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center">
+          <p className="text-sm text-muted-foreground">No active accounts.</p>
+          <Button asChild size="sm" className="mt-3">
+            <Link href="/accounts">
+              <Plus className="size-4" />
+              Add account
+            </Link>
+          </Button>
+        </div>
+      </HomeCard>
+    );
+  }
 
   return (
-    <HomeCard title="Accounts" href="/accounts" linkLabel="Manage">
+    <HomeCard
+      title="Accounts"
+      href="/accounts"
+      linkLabel="Manage"
+      className="h-auto"
+    >
       <div className="space-y-0.5">
         {shown.map((account) => {
           const v = accountVisual(account.type);
@@ -84,6 +102,14 @@ export function HomeAccounts({ accounts }: { accounts: readonly Account[] }) {
           );
         })}
       </div>
+      {hidden > 0 && (
+        <Link
+          href="/accounts"
+          className="self-start rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          +{hidden} more {pinned ? "pinned" : hidden === 1 ? "account" : "accounts"}
+        </Link>
+      )}
     </HomeCard>
   );
 }
