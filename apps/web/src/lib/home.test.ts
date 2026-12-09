@@ -8,6 +8,7 @@ import {
   needsOnboarding,
   onboardingSteps,
   monthFlow,
+  pickHomeAccounts,
 } from "./home";
 
 describe("balanceSheet", () => {
@@ -127,5 +128,104 @@ describe("monthFlow", () => {
   it("has no percentage without income", () => {
     expect(monthFlow(0, 0)).toEqual({ net: 0, overspent: false, savedPercent: null });
     expect(monthFlow(0, 500).savedPercent).toBeNull();
+  });
+});
+
+describe("pickHomeAccounts", () => {
+  const acct = (
+    name: string,
+    balance: number,
+    extra: Partial<{
+      is_pinned: boolean;
+      is_active: boolean;
+      currency: string;
+      balance_base: number;
+    }> = {}
+  ) => ({
+    name,
+    balance,
+    currency: "MYR",
+    is_active: true,
+    is_pinned: false,
+    ...extra,
+  });
+  const names = (r: { shown: { name: string }[] }) => r.shown.map((a) => a.name);
+
+  it("shows every pinned account up to the cap, largest first", () => {
+    const list = [1, 2, 3, 4, 5, 6].map((n) =>
+      acct(`p${n}`, n * 100, { is_pinned: true })
+    );
+    const r = pickHomeAccounts([...list, acct("unpinned", 99999)], "MYR");
+    expect(names(r)).toEqual(["p6", "p5", "p4", "p3", "p2", "p1"]);
+    expect(r.hidden).toBe(0);
+    expect(r.pinned).toBe(true);
+  });
+
+  it("past the cap shows one fewer row and counts the rest", () => {
+    const list = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) =>
+      acct(`p${n}`, n * 100, { is_pinned: true })
+    );
+    const r = pickHomeAccounts(list, "MYR");
+    expect(names(r)).toEqual(["p9", "p8", "p7", "p6", "p5"]);
+    expect(r.hidden).toBe(4);
+  });
+
+  it("tops up fewer than four pinned with the largest unpinned accounts", () => {
+    const r = pickHomeAccounts(
+      [
+        acct("pin", 10, { is_pinned: true }),
+        acct("small", 1),
+        acct("big", 500),
+        acct("mid", 50),
+        acct("tiny", 0),
+        acct("off", 9999, { is_active: false }),
+      ],
+      "MYR"
+    );
+    expect(names(r)).toEqual(["pin"]);
+    expect(r.others.map((a) => a.name)).toEqual(["big", "mid", "small"]);
+    expect(r.total).toBe(5);
+  });
+
+  it("does not top up four or more pinned, or the unpinned fallback", () => {
+    const four = [1, 2, 3, 4].map((n) => acct(`p${n}`, n, { is_pinned: true }));
+    expect(pickHomeAccounts([...four, acct("x", 99)], "MYR").others).toEqual([]);
+    expect(pickHomeAccounts([acct("a", 1), acct("b", 2)], "MYR").others).toEqual([]);
+  });
+
+  it("falls back to every active account when nothing is pinned", () => {
+    const r = pickHomeAccounts(
+      [acct("a", 100), acct("b", 300), acct("gone", 900, { is_active: false })],
+      "MYR"
+    );
+    expect(names(r)).toEqual(["b", "a"]);
+    expect(r.pinned).toBe(false);
+  });
+
+  it("ignores inactive pinned accounts", () => {
+    const r = pickHomeAccounts(
+      [acct("old", 900, { is_pinned: true, is_active: false }), acct("a", 1)],
+      "MYR"
+    );
+    expect(names(r)).toEqual(["a"]);
+    expect(r.pinned).toBe(false);
+  });
+
+  it("ranks by base balance and sorts accounts without a rate last", () => {
+    const r = pickHomeAccounts(
+      [
+        acct("usd", 100, { currency: "USD", balance_base: 450 }),
+        acct("norate", 99999, { currency: "SGD" }),
+        acct("debt", -300),
+      ],
+      "MYR"
+    );
+    expect(names(r)).toEqual(["usd", "debt", "norate"]);
+  });
+
+  it("returns nothing when there are no active accounts", () => {
+    const r = pickHomeAccounts([acct("x", 1, { is_active: false })], "MYR");
+    expect(r.shown).toEqual([]);
+    expect(r.hidden).toBe(0);
   });
 });

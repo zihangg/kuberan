@@ -25,6 +25,12 @@ import { Welcome } from "@/components/dashboard/welcome";
 import { needsOnboarding, onboardingSteps } from "@/lib/home";
 import type { Transaction } from "@/types/models";
 
+/**
+ * Most transactions Recent is given; it shows as many as fit beside Accounts.
+ * Fewer than this means the user's whole history is in view.
+ */
+const RECENT_LIMIT = 12;
+
 function HomeSkeleton() {
   return (
     <div className="space-y-4">
@@ -35,8 +41,8 @@ function HomeSkeleton() {
         <Skeleton className="h-[260px] w-full md:col-span-2 xl:col-span-1" />
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Skeleton className="h-[380px] w-full" />
-        <Skeleton className="h-[300px] w-full" />
+        <Skeleton className="h-[360px] w-full" />
+        <Skeleton className="h-[360px] w-full" />
       </div>
     </div>
   );
@@ -162,9 +168,9 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                 <HomeRecent
-                  transactions={transactions.slice(0, 6)}
+                  transactions={transactions.slice(0, RECENT_LIMIT)}
                   accounts={accounts}
                   baseCurrency={baseCurrency}
                   isLoading={false}
@@ -173,6 +179,11 @@ export default function DashboardPage() {
                     setSelectedTransaction(tx);
                     setEditTxOpen(true);
                   }}
+                  onAdd={
+                    transactions.length < RECENT_LIMIT
+                      ? () => setTxDialogOpen(true)
+                      : undefined
+                  }
                 />
                 <HomeAccounts accounts={accounts} />
               </div>
