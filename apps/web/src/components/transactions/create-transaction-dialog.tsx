@@ -630,14 +630,17 @@ export function CreateTransactionDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         mobileFull
-        className="sm:max-w-xl"
+        // The sheet itself does not scroll here: the fields scroll in their
+        // own body and the footer is a plain row below them, so Save never
+        // covers a field and nothing is pulled out with negative margins.
+        className="gap-0 overflow-hidden px-0 pb-0 sm:max-w-xl sm:px-0 sm:pb-0"
         onOpenAutoFocus={(e) => {
           // Amount first: land the cursor there, not on the close button.
           e.preventDefault();
           document.getElementById("tx-amount")?.focus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 px-5 pb-4 sm:px-6">
           <DialogTitle>
             {isTransfer ? "Transfer funds" : "New transaction"}
           </DialogTitle>
@@ -663,237 +666,240 @@ export function CreateTransactionDialog({
             }
           }}
           noValidate
-          className="flex flex-1 flex-col gap-4"
+          className="flex min-h-0 flex-1 flex-col"
         >
-          <Segmented
-            full
-            aria-label="Transaction type"
-            value={type}
-            onValueChange={handleTypeChange}
-            options={TYPE_OPTIONS.map((o) => ({
-              ...o,
-              disabled: isSubmitting,
-            }))}
-          />
-
-          {/* Amount: first and largest */}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tx-amount">
-              {isTransfer ? `Amount sent (${amountCurrency})` : "Amount"}
-            </Label>
-            <CurrencyInput
-              id="tx-amount"
-              value={amount}
-              onChange={(cents) => {
-                setAmount(cents);
-                if (cents > 0) setAmountMissing(false);
-              }}
-              currency={amountCurrency}
-              placeholder="0.00"
-              disabled={isSubmitting}
-              aria-invalid={amountMissing || undefined}
-              aria-describedby={amountMissing ? "tx-amount-error" : undefined}
-              className="font-figures h-16 pl-16 text-4xl font-medium tracking-tight md:text-4xl"
+          <div className="scrollbar-slim flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6">
+            <Segmented
+              full
+              aria-label="Transaction type"
+              value={type}
+              onValueChange={handleTypeChange}
+              options={TYPE_OPTIONS.map((o) => ({
+                ...o,
+                disabled: isSubmitting,
+              }))}
             />
-            {amountMissing && (
-              <p
-                id="tx-amount-error"
-                role="alert"
-                className="text-destructive flex items-center gap-1.5 text-[13px]"
-              >
-                <CircleAlert className="size-3.5" aria-hidden />
-                Enter an amount above zero.
-              </p>
-            )}
-          </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tx-description">
-              Description
-            </Label>
-            <Input
-              id="tx-description"
-              placeholder={isTransfer ? "e.g. Card payment" : "What was it for? e.g. Lunch"}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={isSubmitting}
-              maxLength={500}
-            />
-          </div>
-
-          {!isTransfer && (
-            <CategoryQuickGrid
-              categories={categories}
-              recentIds={recentIds}
-              value={categoryId}
-              onChange={(id) => dispatchCategory({ type: "pick", categoryId: id })}
-              suggestedId={suggestion.categoryId}
-              suggestionSource={description.trim()}
-              disabled={isSubmitting}
-            />
-          )}
-
-          {/* From / To (transfer) */}
-          {isTransfer && (
-            <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
-              <AccountField
-                id="tx-from-account"
-                label="From"
-                accounts={accounts}
-                value={selectedFromAccountId}
-                onChange={handleFromAccountChange}
-                baseCurrency={baseCurrency}
-                disabled={isSubmitting}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label="Swap From and To"
-                onClick={handleSwap}
-                disabled={isSubmitting || !toAccountId}
-                className="size-11 justify-self-end"
-              >
-                <ArrowUpDown className="sm:rotate-90" />
-              </Button>
-              <AccountField
-                id="tx-to-account"
-                label="To"
-                accounts={toAccounts}
-                value={toAccountId}
-                onChange={(v) => {
-                  setToAccountId(v);
-                  setFxRequired(null);
-                  received.reset();
-                }}
-                baseCurrency={baseCurrency}
-                exclude={[selectedFromAccountId]}
-                disabled={isSubmitting}
-              />
-            </div>
-          )}
-
-          {fullPayment && (
-            <button
-              type="button"
-              onClick={handlePayFull}
-              disabled={isSubmitting}
-              className="focus-visible:ring-ring/50 bg-elevated hover:text-foreground text-muted-foreground inline-flex min-h-11 items-center self-start rounded-control border px-3 text-[13px] outline-none focus-visible:ring-[3px] disabled:opacity-50 sm:min-h-9"
-            >
-              Pay full balance ·{" "}
-              {formatMoney(toAccount!.balance, toAccount!.currency, hideBalances)}
-            </button>
-          )}
-
-          {/* Amount received (cross-currency transfer) */}
-          {isTransfer && received.needed && (
-            <CrossCurrencyAmount
-              id="tx-to-amount"
-              label={`${toAccount?.name ?? "Destination"} receives (${receivedCurrency})`}
-              fromCurrency={amountCurrency}
-              fromAmount={amount}
-              toCurrency={receivedCurrency}
-              value={received.value}
-              onChange={received.setValue}
-              rate={received.rate}
-              disabled={isSubmitting}
-            />
-          )}
-
-          {/* Account, date */}
-          <div className="grid grid-cols-2 gap-3">
-            {!isTransfer && !defaultAccountId && (
-              <AccountField
-                id="tx-account"
-                label={type === "income" ? "Paid into" : "Paid from"}
-                accounts={accounts}
-                value={selectedAccountId}
-                onChange={setAccountId}
-                baseCurrency={baseCurrency}
-                disabled={isSubmitting}
-              />
-            )}
-            <div className={cn(isTransfer || defaultAccountId ? "col-span-2" : "")}>
-              <DateField id="tx-date" value={date} onChange={setDate} disabled={isSubmitting} />
-            </div>
-          </div>
-
-          {/* Optional extras, folded away until asked for */}
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {type === "expense" && (
-              <ExtraToggle
-                icon={<Split />}
-                label="Owed back"
-                active={showSplit || owed.enabled}
-                onClick={() => {
-                  const next = !(showSplit || owed.enabled);
-                  setShowSplit(next);
-                  setOwed({ ...owed, enabled: next });
-                }}
-              />
-            )}
-            <ExtraToggle
-              icon={<Receipt />}
-              label={
-                stagedFiles.length > 0
-                  ? `Receipts (${stagedFiles.length})`
-                  : "Attach receipt"
-              }
-              active={showReceipts || stagedFiles.length > 0}
-              onClick={() => setShowReceipts((v) => !v)}
-              hidden={isTransfer}
-            />
-            <ExtraToggle
-              icon={<PencilLine />}
-              label="Add note"
-              active={showNotes || notes !== ""}
-              onClick={() => setShowNotes((v) => !v)}
-            />
-          </div>
-
-          {(showNotes || notes !== "") && (
+            {/* Amount: first and largest */}
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="tx-notes">Note</Label>
-              <Textarea
-                id="tx-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                maxLength={NOTES_MAX}
+              <Label htmlFor="tx-amount">
+                {isTransfer ? `Amount sent (${amountCurrency})` : "Amount"}
+              </Label>
+              <CurrencyInput
+                id="tx-amount"
+                value={amount}
+                onChange={(cents) => {
+                  setAmount(cents);
+                  if (cents > 0) setAmountMissing(false);
+                }}
+                currency={amountCurrency}
+                placeholder="0.00"
                 disabled={isSubmitting}
-                placeholder="Anything worth remembering"
-                className="min-h-[72px]"
+                aria-invalid={amountMissing || undefined}
+                aria-describedby={amountMissing ? "tx-amount-error" : undefined}
+                className="font-figures h-16 pl-16 text-4xl font-medium tracking-tight md:text-4xl"
               />
-              {notes.length > NOTES_MAX - 200 && (
-                <span className="text-muted-foreground self-end text-xs">
-                  {notes.length}/{NOTES_MAX}
-                </span>
+              {amountMissing && (
+                <p
+                  id="tx-amount-error"
+                  role="alert"
+                  className="text-destructive flex items-center gap-1.5 text-[13px]"
+                >
+                  <CircleAlert className="size-3.5" aria-hidden />
+                  Enter an amount above zero.
+                </p>
               )}
             </div>
-          )}
 
-          {type === "expense" && (showSplit || owed.enabled) && (
-            <MoneyOwedBackSection
-              state={owed}
-              onChange={(next) => {
-                setOwed(next);
-                if (!next.enabled) setShowSplit(false);
-              }}
-              amount={amount}
-              currency={amountCurrency}
-              disabled={isSubmitting}
-            />
-          )}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="tx-description">
+                Description
+              </Label>
+              <Input
+                id="tx-description"
+                placeholder={isTransfer ? "e.g. Card payment" : "What was it for? e.g. Lunch"}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                disabled={isSubmitting}
+                maxLength={500}
+              />
+            </div>
 
-          {!isTransfer && (showReceipts || stagedFiles.length > 0) && (
-            <StagedAttachments
-              files={stagedFiles}
-              onChange={setStagedFiles}
-              disabled={isSubmitting}
-            />
-          )}
+            {!isTransfer && (
+              <CategoryQuickGrid
+                categories={categories}
+                recentIds={recentIds}
+                value={categoryId}
+                onChange={(id) => dispatchCategory({ type: "pick", categoryId: id })}
+                suggestedId={suggestion.categoryId}
+                suggestionSource={description.trim()}
+                disabled={isSubmitting}
+              />
+            )}
 
-          {/* Sticky footer: Save is always in reach, above the keyboard. */}
-          <div className="bg-elevated sticky bottom-0 z-10 mt-auto -mx-5 -mb-[calc(1.25rem+var(--sheet-safe-bottom))] flex flex-col gap-2 border-t px-5 pt-2 pb-[calc(1rem+var(--sheet-safe-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6 sm:pt-4 sm:pb-6">
+            {/* From / To (transfer) */}
+            {isTransfer && (
+              <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+                <AccountField
+                  id="tx-from-account"
+                  label="From"
+                  accounts={accounts}
+                  value={selectedFromAccountId}
+                  onChange={handleFromAccountChange}
+                  baseCurrency={baseCurrency}
+                  disabled={isSubmitting}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Swap From and To"
+                  onClick={handleSwap}
+                  disabled={isSubmitting || !toAccountId}
+                  className="size-11 justify-self-end"
+                >
+                  <ArrowUpDown className="sm:rotate-90" />
+                </Button>
+                <AccountField
+                  id="tx-to-account"
+                  label="To"
+                  accounts={toAccounts}
+                  value={toAccountId}
+                  onChange={(v) => {
+                    setToAccountId(v);
+                    setFxRequired(null);
+                    received.reset();
+                  }}
+                  baseCurrency={baseCurrency}
+                  exclude={[selectedFromAccountId]}
+                  disabled={isSubmitting}
+                />
+              </div>
+            )}
+
+            {fullPayment && (
+              <button
+                type="button"
+                onClick={handlePayFull}
+                disabled={isSubmitting}
+                className="focus-visible:ring-ring/50 bg-elevated hover:text-foreground text-muted-foreground inline-flex min-h-11 items-center self-start rounded-control border px-3 text-[13px] outline-none focus-visible:ring-[3px] disabled:opacity-50 sm:min-h-9"
+              >
+                Pay full balance ·{" "}
+                {formatMoney(toAccount!.balance, toAccount!.currency, hideBalances)}
+              </button>
+            )}
+
+            {/* Amount received (cross-currency transfer) */}
+            {isTransfer && received.needed && (
+              <CrossCurrencyAmount
+                id="tx-to-amount"
+                label={`${toAccount?.name ?? "Destination"} receives (${receivedCurrency})`}
+                fromCurrency={amountCurrency}
+                fromAmount={amount}
+                toCurrency={receivedCurrency}
+                value={received.value}
+                onChange={received.setValue}
+                rate={received.rate}
+                disabled={isSubmitting}
+              />
+            )}
+
+            {/* Account, date */}
+            <div className="grid grid-cols-2 gap-3">
+              {!isTransfer && !defaultAccountId && (
+                <AccountField
+                  id="tx-account"
+                  label={type === "income" ? "Paid into" : "Paid from"}
+                  accounts={accounts}
+                  value={selectedAccountId}
+                  onChange={setAccountId}
+                  baseCurrency={baseCurrency}
+                  disabled={isSubmitting}
+                />
+              )}
+              <div className={cn(isTransfer || defaultAccountId ? "col-span-2" : "")}>
+                <DateField id="tx-date" value={date} onChange={setDate} disabled={isSubmitting} />
+              </div>
+            </div>
+
+            {/* Optional extras, folded away until asked for */}
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {type === "expense" && (
+                <ExtraToggle
+                  icon={<Split />}
+                  label="Owed back"
+                  active={showSplit || owed.enabled}
+                  onClick={() => {
+                    const next = !(showSplit || owed.enabled);
+                    setShowSplit(next);
+                    setOwed({ ...owed, enabled: next });
+                  }}
+                />
+              )}
+              <ExtraToggle
+                icon={<Receipt />}
+                label={
+                  stagedFiles.length > 0
+                    ? `Receipts (${stagedFiles.length})`
+                    : "Attach receipt"
+                }
+                active={showReceipts || stagedFiles.length > 0}
+                onClick={() => setShowReceipts((v) => !v)}
+                hidden={isTransfer}
+              />
+              <ExtraToggle
+                icon={<PencilLine />}
+                label="Add note"
+                active={showNotes || notes !== ""}
+                onClick={() => setShowNotes((v) => !v)}
+              />
+            </div>
+
+            {(showNotes || notes !== "") && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="tx-notes">Note</Label>
+                <Textarea
+                  id="tx-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  maxLength={NOTES_MAX}
+                  disabled={isSubmitting}
+                  placeholder="Anything worth remembering"
+                  className="min-h-[72px]"
+                />
+                {notes.length > NOTES_MAX - 200 && (
+                  <span className="text-muted-foreground self-end text-xs">
+                    {notes.length}/{NOTES_MAX}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {type === "expense" && (showSplit || owed.enabled) && (
+              <MoneyOwedBackSection
+                state={owed}
+                onChange={(next) => {
+                  setOwed(next);
+                  if (!next.enabled) setShowSplit(false);
+                }}
+                amount={amount}
+                currency={amountCurrency}
+                disabled={isSubmitting}
+              />
+            )}
+
+            {!isTransfer && (showReceipts || stagedFiles.length > 0) && (
+              <StagedAttachments
+                files={stagedFiles}
+                onChange={setStagedFiles}
+                disabled={isSubmitting}
+              />
+            )}
+
+          </div>
+
+          {/* Footer: Save is always in reach, above the keyboard. */}
+          <div className="bg-elevated flex shrink-0 flex-col gap-2 border-t px-5 pt-3 pb-[calc(0.75rem+var(--sheet-safe-bottom))] sm:px-6 sm:pt-4 sm:pb-5">
             {error && (
               <div
                 role="alert"
