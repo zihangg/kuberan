@@ -1,5 +1,5 @@
 import { test, expect, uid } from "./lib/fixtures";
-import { isoDay } from "./lib/ui";
+import { isoDay, quickAddDialog } from "./lib/ui";
 
 // Investment balances come from holdings and a fixed deposit's principal is
 // locked: plain income, expenses and transfers must not target them.
@@ -25,21 +25,21 @@ test.describe("accounts that don't take plain activity", () => {
 
     await app.goto("/transactions");
     await app.getByRole("button", { name: /^New\b/ }).click();
-    const dlg = app.getByRole("dialog");
+    const dlg = quickAddDialog(app);
 
     // Expense / income account picker.
     await dlg.locator("#tx-account").click();
-    await expect(app.getByRole("option", { name: new RegExp(cash.name) })).toBeVisible();
-    await expect(app.getByRole("option", { name: new RegExp(broker.name) })).toHaveCount(0);
-    await expect(app.getByRole("option", { name: new RegExp(fd.name) })).toHaveCount(0);
+    await expect(app.getByRole("radio", { name: new RegExp(cash.name) })).toBeVisible();
+    await expect(app.getByRole("radio", { name: new RegExp(broker.name) })).toHaveCount(0);
+    await expect(app.getByRole("radio", { name: new RegExp(fd.name) })).toHaveCount(0);
     await app.keyboard.press("Escape");
 
     // Transfer from / to pickers.
     await dlg.getByRole("radio", { name: "Transfer" }).click();
     for (const picker of ["#tx-from-account", "#tx-to-account"]) {
       await dlg.locator(picker).click();
-      await expect(app.getByRole("option", { name: new RegExp(broker.name) })).toHaveCount(0);
-      await expect(app.getByRole("option", { name: new RegExp(fd.name) })).toHaveCount(0);
+      await expect(app.getByRole("radio", { name: new RegExp(broker.name) })).toHaveCount(0);
+      await expect(app.getByRole("radio", { name: new RegExp(fd.name) })).toHaveCount(0);
       await app.keyboard.press("Escape");
     }
 

@@ -1,5 +1,5 @@
 import { test, expect, uid } from "./lib/fixtures";
-import { isoDay, pickOption } from "./lib/ui";
+import { fillDate, isoDay, pickOption, quickAddDialog } from "./lib/ui";
 
 test.describe("accounts", () => {
   test("create a USD cash account with an opening balance", async ({ app, api }) => {
@@ -70,12 +70,12 @@ test.describe("accounts", () => {
 
     await app.goto(`/accounts/${card.id}`);
     await app.getByRole("button", { name: "Pay card" }).click();
-    const dlg = app.getByRole("dialog");
+    const dlg = quickAddDialog(app);
     await expect(dlg.getByRole("heading", { name: "Transfer funds" })).toBeVisible();
     await expect(dlg.locator("#tx-to-account")).toContainText(card.name);
     await expect(dlg.locator("#tx-from-account")).toContainText(cashName);
     await dlg.locator("#tx-amount").fill("500");
-    await dlg.getByRole("button", { name: "Transfer funds" }).click();
+    await dlg.getByRole("button", { name: /^Transfer RM/ }).click();
     await expect(dlg).toBeHidden();
 
     expect(await api.balance(cash.id)).toBe(300_000 - 50_000);
@@ -117,8 +117,8 @@ test.describe("accounts", () => {
     await pickOption(app, dlg.locator("#fd-source-account"), new RegExp(src.name));
     await dlg.locator("#fd-principal").fill("4000");
     await dlg.locator("#fd-interest-rate").fill("3.5");
-    await dlg.locator("#fd-start-date").fill(isoDay(0));
-    await dlg.locator("#fd-maturity-date").fill(maturity);
+    await fillDate(dlg.locator("#fd-start-date"), isoDay(0));
+    await fillDate(dlg.locator("#fd-maturity-date"), maturity);
     await dlg.getByRole("button", { name: /Create Account/ }).click();
     await expect(dlg).toBeHidden();
 
@@ -169,10 +169,10 @@ test.describe("accounts", () => {
     // Not offered as a transfer source.
     await app.goto("/transactions");
     await app.getByRole("button", { name: /^New\b/ }).click();
-    const tx = app.getByRole("dialog");
+    const tx = quickAddDialog(app);
     await tx.getByRole("radio", { name: "Transfer" }).click();
     await tx.locator("#tx-from-account").click();
-    await expect(app.getByRole("option", { name: new RegExp(acc.name) })).toHaveCount(0);
+    await expect(app.getByRole("radio", { name: new RegExp(acc.name) })).toHaveCount(0);
     await app.keyboard.press("Escape");
     await app.keyboard.press("Escape");
 

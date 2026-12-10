@@ -1,5 +1,5 @@
 import { test, expect, uid } from "./lib/fixtures";
-import { isoDay, openAddTransaction, pickOption } from "./lib/ui";
+import { categoryTile, isoDay, openAddTransaction, pickAccount, pickOption, saveButton } from "./lib/ui";
 import { pipeline, type Json } from "./lib/api";
 
 const money = (cents: number): string =>
@@ -46,9 +46,9 @@ test.describe("edge cases", () => {
     const dlg = await openAddTransaction(app);
     await dlg.getByRole("radio", { name: "Transfer" }).click();
     await dlg.locator("#tx-amount").fill("50");
-    await pickOption(app, dlg.locator("#tx-from-account"), new RegExp(a.name));
-    await pickOption(app, dlg.locator("#tx-to-account"), new RegExp(b.name));
-    await dlg.getByRole("button", { name: "Transfer funds" }).click();
+    await pickAccount(app, dlg.locator("#tx-from-account"), a.name);
+    await pickAccount(app, dlg.locator("#tx-to-account"), b.name);
+    await dlg.getByRole("button", { name: /^Transfer RM/ }).click();
     await expect(dlg.getByRole("alert")).toContainText(/insufficient|enough|balance/i);
     await expect(dlg).toBeVisible();
     expect(await api.balance(a.id)).toBe(1_000);
@@ -73,12 +73,13 @@ test.describe("edge cases", () => {
     const dlg = await openAddTransaction(app);
     await dlg.locator("#tx-amount").fill("30");
     await dlg.locator("#tx-description").fill(desc);
-    await dlg.getByRole("button", { name: "Groceries" }).click();
+    await categoryTile(dlg, "Groceries").click();
+    await expect(categoryTile(dlg, "Groceries")).toBeChecked();
     // Switch to income: an expense category can't carry over.
     await dlg.getByRole("radio", { name: "Income" }).click();
     await dlg.getByRole("radio", { name: "Expense" }).click();
-    await pickOption(app, dlg.locator("#tx-account"), new RegExp(card.name));
-    await dlg.getByRole("button", { name: "Save expense" }).click();
+    await pickAccount(app, dlg.locator("#tx-account"), card.name);
+    await saveButton(dlg).click();
     await expect(dlg).toBeHidden();
     expect(await api.balance(card.id)).toBe(13_000);
     const tx = (await api.transactions({ q: desc }))[0];

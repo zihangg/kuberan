@@ -1,5 +1,5 @@
 import { test, expect, uid } from "./lib/fixtures";
-import { pickOption } from "./lib/ui";
+import { categoryTile, expectSavedToast, pickAccount, pickOption, quickAddDialog, saveButton } from "./lib/ui";
 import type { Json } from "./lib/api";
 
 const ROUTES = [
@@ -49,15 +49,17 @@ test.describe("mobile (390px)", () => {
     const desc = uid("mobile");
     await app.goto("/");
     await app.getByRole("button", { name: "Add transaction" }).click();
-    const dlg = app.getByRole("dialog", { name: "New transaction" });
+    const dlg = quickAddDialog(app);
     await dlg.locator("#tx-amount").fill("12.50+8.90");
     await dlg.locator("#tx-amount").press("Tab");
     await expect(dlg.locator("#tx-amount")).toHaveValue("21.40");
-    await dlg.getByRole("button", { name: "Groceries" }).click();
+    await categoryTile(dlg, "Groceries").click();
     await dlg.locator("#tx-description").fill(desc);
-    await pickOption(app, dlg.locator("#tx-account"), new RegExp(acc.name));
-    await dlg.getByRole("button", { name: "Save expense" }).click();
+    await pickAccount(app, dlg.locator("#tx-account"), acc.name);
+    await expect(saveButton(dlg)).toContainText("RM 21.40");
+    await saveButton(dlg).click();
     await expect(dlg).toBeHidden();
+    await expectSavedToast(app, /^Saved RM\s21\.40\s·\sGroceries/);
 
     const tx = (await api.transactions({ q: desc }))[0];
     expect(tx.amount).toBe(2_140);
@@ -70,14 +72,14 @@ test.describe("mobile (390px)", () => {
     const sgd = await mkCash(uid("MobTo"), "SGD", 0);
     await app.goto("/");
     await app.getByRole("button", { name: "Add transaction" }).click();
-    const dlg = app.getByRole("dialog");
+    const dlg = quickAddDialog(app);
     await dlg.getByRole("radio", { name: "Transfer" }).click();
     await dlg.locator("#tx-amount").fill("335");
-    await pickOption(app, dlg.locator("#tx-from-account"), new RegExp(myr.name));
-    await pickOption(app, dlg.locator("#tx-to-account"), new RegExp(sgd.name));
+    await pickAccount(app, dlg.locator("#tx-from-account"), myr.name);
+    await pickAccount(app, dlg.locator("#tx-to-account"), sgd.name);
     // RM 335 at 3.35 is S$100.00.
     await expect(dlg.locator("#tx-to-amount")).toHaveValue("100.00");
-    await dlg.getByRole("button", { name: "Transfer funds" }).click();
+    await dlg.getByRole("button", { name: /^Transfer RM/ }).click();
     await expect(dlg).toBeHidden();
     expect(await api.balance(myr.id)).toBe(100_000 - 33_500);
     expect(await api.balance(sgd.id)).toBe(10_000);
