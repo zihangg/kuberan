@@ -7,8 +7,8 @@ import {
   AMOUNT_INPUT_PATTERN,
   evaluateAmount,
   evaluateAmountLenient,
-  formatCentsPlain,
 } from "@/lib/money-expr";
+import { afterTapEnds, amountDisplay, tapPending } from "@/lib/amount-field";
 import { cn } from "@/lib/utils";
 
 interface CurrencyInputProps
@@ -46,10 +46,6 @@ const previewFormatter = new Intl.NumberFormat("en-MY", {
   maximumFractionDigits: 2,
 });
 
-function formatInitial(cents: number): string {
-  return formatCentsPlain(cents);
-}
-
 function CurrencyInput({
   value,
   onChange,
@@ -59,21 +55,39 @@ function CurrencyInput({
   onBlur,
   onKeyDown,
   onFocus,
+  placeholder = "0.00",
   "aria-invalid": ariaInvalid,
   ...props
 }: CurrencyInputProps) {
   const [displayValue, setDisplayValue] = React.useState(() =>
-    formatInitial(value)
+    amountDisplay(value)
   );
   const [invalidReason, setInvalidReason] = React.useState<string | null>(null);
   const [focused, setFocused] = React.useState(false);
   const [coarse, setCoarse] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const lastEmitted = React.useRef(value);
+  // When the latest tap anywhere started and has not clicked yet, so blur can
+  // tell a tap elsewhere (wait for it before hiding the chips) from a Tab.
+  // On touch, pointerup comes before the mousedown that moves focus, so
+  // "pointer still down" is not enough: the tap is pending until its click.
+  const tapStartedAt = React.useRef<number | null>(null);
+  const cancelHide = React.useRef<() => void>(() => {});
 
   React.useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
     setCoarse(window.matchMedia("(pointer: coarse)").matches);
+    const down = () => (tapStartedAt.current = Date.now());
+    const end = () => (tapStartedAt.current = null);
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("click", end);
+    document.addEventListener("pointercancel", end, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("click", end);
+      document.removeEventListener("pointercancel", end, true);
+      cancelHide.current();
+    };
   }, []);
 
   // Sync display when the parent sets a value we didn't emit (reset, FX
@@ -82,7 +96,7 @@ function CurrencyInput({
   React.useEffect(() => {
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;
-    setDisplayValue(formatCentsPlain(value));
+    setDisplayValue(amountDisplay(value));
     setInvalidReason(null);
   }, [value]);
 
@@ -123,21 +137,20 @@ function CurrencyInput({
   }
 
   function commit() {
-    if (displayValue === "") {
-      setDisplayValue("0.00");
-      return;
-    }
+    if (displayValue === "") return;
     if (!allowExpressions) {
-      setDisplayValue(formatCentsPlain(Math.round(parseFloat(displayValue) * 100) || 0));
+      setDisplayValue(amountDisplay(Math.round(parseFloat(displayValue) * 100) || 0));
       return;
     }
     const result = evaluateAmountLenient(displayValue);
     if (result.ok) {
-      setDisplayValue(formatCentsPlain(result.cents));
+      setDisplayValue(amountDisplay(result.cents));
       setInvalidReason(null);
       emit(result.cents);
     } else if (result.reason === "empty") {
-      setDisplayValue("0.00");
+      // Only blanks left: the field is empty, so the value is too.
+      setDisplayValue("");
+      emit(0);
     } else {
       // Don't leave a stale value in the form while the field shows an error.
       emit(0);
@@ -151,11 +164,18 @@ function CurrencyInput({
 
   function handleBlur(e: React.FocusEvent<HTMLInputElement>) {
     commit();
-    setFocused(false);
+    // The chips sit above whatever comes next; removing them while a tap on
+    // that next control is still in progress shifts it away from the finger
+    // and the tap is lost. Hide them once the tap has finished.
+    cancelHide.current();
+    cancelHide.current = afterTapEnds(document, tapPending(tapStartedAt.current, Date.now()), () =>
+      setFocused(false)
+    );
     onBlur?.(e);
   }
 
   function handleFocus(e: React.FocusEvent<HTMLInputElement>) {
+    cancelHide.current();
     setFocused(true);
     onFocus?.(e);
   }
@@ -220,6 +240,7 @@ function CurrencyInput({
           onBlur={handleBlur}
           onFocus={handleFocus}
           onKeyDown={handleKeyDown}
+          placeholder={placeholder}
           aria-invalid={ariaInvalid || invalidReason !== null ? true : undefined}
           {...props}
         />

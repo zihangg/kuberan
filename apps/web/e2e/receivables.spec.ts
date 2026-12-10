@@ -1,5 +1,5 @@
 import { test, expect, uid } from "./lib/fixtures";
-import { openAddTransaction, pickOption } from "./lib/ui";
+import { openAddTransaction, pickAccount, pickOption, saveButton } from "./lib/ui";
 import type { Api, Json } from "./lib/api";
 import type { Page } from "@playwright/test";
 
@@ -14,11 +14,11 @@ async function shareDinner(
   const dlg = await openAddTransaction(app);
   await dlg.locator("#tx-amount").fill("90");
   await dlg.locator("#tx-description").fill(description);
-  await pickOption(app, dlg.locator("#tx-account"), new RegExp(accountName));
-  await dlg.getByRole("button", { name: "Split with someone" }).click();
+  await pickAccount(app, dlg.locator("#tx-account"), accountName);
+  await dlg.getByRole("button", { name: "Owed back" }).click();
   await dlg.getByRole("textbox", { name: "Person 1" }).fill(person);
   await expect(dlg.getByText(/owes\s*US\$\s*45\.00/)).toBeVisible();
-  await dlg.getByRole("button", { name: "Save expense" }).click();
+  await saveButton(dlg).click();
   await expect(dlg).toBeHidden();
 }
 

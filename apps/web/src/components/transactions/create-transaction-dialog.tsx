@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { PencilLine, Receipt, Split, Star } from "lucide-react";
+import { ArrowUpDown, CircleAlert, PencilLine, Receipt, Split } from "lucide-react";
 import { ApiClientError, apiClient, getFxAmountRequired, type FxAmountRequired } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useAuth } from "@/hooks/use-auth";
-import { useBaseCurrency, useSetDefaultAccount } from "@/hooks/use-profile";
+import { useBaseCurrency } from "@/hooks/use-profile";
 import { useCreateSharedExpense } from "@/hooks/use-receivables";
 import {
   MoneyOwedBackSection,
@@ -25,7 +25,13 @@ import {
   transactionKeys,
 } from "@/hooks/use-transactions";
 import { recentCategoryIds } from "@/lib/transaction-list";
-import { CategoryTile } from "@/components/transactions/category-picker";
+import { CategoryQuickGrid } from "@/components/transactions/category-quick-grid";
+import { useCategorySuggestion } from "@/hooks/use-category-suggestion";
+import {
+  INITIAL_CATEGORY_CHOICE,
+  QUICK_GRID_SLOTS,
+  categoryChoiceReducer,
+} from "@/lib/category-quick-grid";
 import { Segmented } from "@/components/ui/segmented";
 import { Textarea } from "@/components/ui/textarea";
 import { useCategories } from "@/hooks/use-categories";
@@ -38,34 +44,41 @@ import { attachmentKeys } from "@/hooks/use-attachments";
 import type { AttachmentResponse } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DateInput } from "@/components/ui/date-input";
+import { AccountField } from "@/components/transactions/account-field";
+import { DiscardConfirm } from "@/components/transactions/discard-confirm";
+import {
+  dismissQuickAddToast,
+  showReceiptFailedToast,
+  showSavedToast,
+} from "@/components/transactions/quick-add-toast";
+import { discardPrompt, hasUnsavedChanges, type QuickAddDraft } from "@/lib/discard-prompt";
+import { getQuickAddMemory, openingPreset, rememberQuickAdd } from "@/lib/quick-add-memory";
+import { dateFieldLabel } from "@/lib/date-field";
+import { DateField } from "@/components/transactions/date-field";
 import { Label } from "@/components/ui/label";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatMoney, toLocalDateString, toRFC3339 } from "@/lib/format";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { toRFC3339 } from "@/lib/format";
+  contextLine,
+  payFullBalance,
+  saveButtonLabel,
+  shortcutKeys,
+} from "@/lib/quick-add";
 import {
-  canBeDefaultAccount,
   resolveDefaultAccountId,
   takesPlainActivity,
 } from "@/lib/default-account";
 import { receivableErrorMessage } from "@/lib/receivable-format";
 import type { TransactionType } from "@/types/models";
 
-type DialogType = TransactionType | "transfer";
+type DialogType = "expense" | "income" | "transfer";
 
 const TYPE_OPTIONS: { value: DialogType; label: string }[] = [
   { value: "expense", label: "Expense" },
@@ -75,7 +88,6 @@ const TYPE_OPTIONS: { value: DialogType; label: string }[] = [
 
 /** Notes are capped at 2,000 characters by the API. */
 const NOTES_MAX = 2000;
-const CHIP_COUNT = 5;
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
@@ -90,10 +102,6 @@ function getErrorMessage(error: unknown): string {
     return error.message;
   }
   return "An unexpected error occurred";
-}
-
-function todayISO(): string {
-  return new Date().toISOString().split("T")[0];
 }
 
 interface CreateTransactionDialogProps {
@@ -121,10 +129,17 @@ export function CreateTransactionDialog({
   const [accountId, setAccountId] = useState<string>("");
   const [type, setType] = useState<DialogType>("expense");
   const [amount, setAmount] = useState(0);
-  const [categoryId, setCategoryId] = useState<string>("");
+  // The category: a description-based suggestion until the user picks a tile.
+  const [categoryChoice, dispatchCategory] = useReducer(
+    categoryChoiceReducer,
+    INITIAL_CATEGORY_CHOICE
+  );
+  const categoryId = categoryChoice.value;
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(toLocalDateString());
   const [error, setError] = useState("");
+  // Save was pressed without an amount: show the error on the field itself.
+  const [amountMissing, setAmountMissing] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [owed, setOwed] = useState<OwedBackState>(initialOwedBackState);
@@ -133,18 +148,40 @@ export function CreateTransactionDialog({
   const [showNotes, setShowNotes] = useState(false);
   const [showReceipts, setShowReceipts] = useState(false);
   const [showSplit, setShowSplit] = useState(false);
-  const [showAllCategories, setShowAllCategories] = useState(false);
 
   // Transfer-specific state
   const [fromAccountId, setFromAccountId] = useState<string>("");
   const [toAccountId, setToAccountId] = useState<string>("");
 
+  // How the next opening was asked for: the toast's "Add another" keeps the
+  // last account; anything else ("+", the header button, a shortcut) starts
+  // from the default account. Both keep the last type and today's date.
+  const openVia = useRef<"plus" | "addAnother">("plus");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
   // Apply the opening presets each time the dialog opens.
   useEffect(() => {
     if (!open) return;
-    if (defaultType) setType(defaultType);
-    if (defaultToAccountId) setToAccountId(defaultToAccountId);
-  }, [open, defaultType, defaultToAccountId]);
+    const via = openVia.current;
+    openVia.current = "plus";
+    if (defaultType || defaultToAccountId || defaultAccountId) {
+      // Opened for a purpose (an account page, "Pay card"): that wins.
+      setDate(toLocalDateString());
+      if (defaultType) setType(defaultType);
+      if (defaultToAccountId) setToAccountId(defaultToAccountId);
+      return;
+    }
+    const preset = openingPreset(getQuickAddMemory(), {
+      via,
+      today: toLocalDateString(),
+    });
+    setType(preset.type);
+    setDate(preset.date);
+    if (via === "addAnother") {
+      if (preset.accountId) setAccountId(preset.accountId);
+      if (preset.fromAccountId) setFromAccountId(preset.fromAccountId);
+    }
+  }, [open, defaultType, defaultToAccountId, defaultAccountId]);
   // Set when the API asked for the received amount although the cached
   // accounts looked like same-currency (stale data).
   const [fxRequired, setFxRequired] = useState<FxAmountRequired | null>(null);
@@ -153,8 +190,7 @@ export function CreateTransactionDialog({
   const createTransaction = useCreateTransaction();
   const createTransfer = useCreateTransfer();
   const createShared = useCreateSharedExpense();
-  const { defaultAccountId: savedDefaultAccountId } = useAuth();
-  const setDefaultAccount = useSetDefaultAccount();
+  const { defaultAccountId: savedDefaultAccountId, hideBalances } = useAuth();
   const baseCurrency = useBaseCurrency();
   const { data: accountsData } = useAccounts({ page_size: 100 });
   const { data: categoriesData } = useCategories({
@@ -174,27 +210,11 @@ export function CreateTransactionDialog({
     { page_size: 50, type: type === "income" ? "income" : "expense" },
     { enabled: open && type !== "transfer" }
   );
-  const chipCategories = (() => {
-    const byId = new Map(categories.map((c) => [c.id, c]));
-    const ids = recentCategoryIds(
-      recentData?.data ?? [],
-      type === "income" ? "income" : "expense",
-      CHIP_COUNT
-    ).filter((id) => byId.has(id));
-    for (const c of categories) {
-      if (ids.length >= CHIP_COUNT) break;
-      if (!ids.includes(c.id)) ids.push(c.id);
-    }
-    if (
-      categoryId &&
-      categoryId !== "none" &&
-      byId.has(categoryId) &&
-      !ids.includes(categoryId)
-    ) {
-      ids.unshift(categoryId);
-    }
-    return ids.map((id) => byId.get(id)!);
-  })();
+  const recentIds = recentCategoryIds(
+    recentData?.data ?? [],
+    type === "income" ? "income" : "expense",
+    QUICK_GRID_SLOTS
+  );
   // The account detail page pins its own account; everywhere else fall back to
   // the user's saved default so the common case needs no account selection.
   const preselectedAccountId =
@@ -216,6 +236,15 @@ export function CreateTransactionDialog({
     isTransfer ? receivedCurrency : "",
     amount
   );
+  const suggestion = useCategorySuggestion({
+    description,
+    type,
+    accountId: selectedAccountId || undefined,
+    amountCents: amount,
+  });
+  useEffect(() => {
+    dispatchCategory({ type: "suggest", categoryId: suggestion.categoryId });
+  }, [suggestion.categoryId]);
   const sharedActive = type === "expense" && owed.enabled;
   const isSubmitting =
     createTransaction.isPending ||
@@ -229,13 +258,15 @@ export function CreateTransactionDialog({
   );
 
   function resetForm() {
+    received.reset();
     setAccountId("");
     setType("expense");
     setAmount(0);
-    setCategoryId("");
+    dispatchCategory({ type: "reset" });
     setDescription("");
-    setDate(todayISO());
+    setDate(toLocalDateString());
     setError("");
+    setAmountMissing(false);
     setFromAccountId("");
     setToAccountId("");
     setFxRequired(null);
@@ -245,17 +276,19 @@ export function CreateTransactionDialog({
     setShowNotes(false);
     setShowReceipts(false);
     setShowSplit(false);
-    setShowAllCategories(false);
   }
 
   // After "save and add another": keep the type, account(s) and date, clear
   // what belongs to the entry just saved, and go back to the amount.
   function resetForAnother() {
+    received.reset();
+    setShowSplit(false);
     setAmount(0);
-    setCategoryId("");
+    dispatchCategory({ type: "reset" });
     setDescription("");
     setNotes("");
     setError("");
+    setAmountMissing(false);
     setToAccountId("");
     setFxRequired(null);
     setStagedFiles([]);
@@ -263,37 +296,94 @@ export function CreateTransactionDialog({
     requestAnimationFrame(() => document.getElementById("tx-amount")?.focus());
   }
 
+  // What the user has entered, against an untouched form, for "Discard?".
+  const draft: QuickAddDraft = {
+    amount: amount > 0 ? String(amount) : "",
+    description,
+    categoryId: categoryChoice.touched ? categoryId : "",
+    notes,
+    owedBackEnabled: type === "expense" && owed.enabled,
+    stagedFilesCount: stagedFiles.length,
+    toAccountId: isTransfer && !defaultToAccountId ? toAccountId : "",
+  };
+  const EMPTY_DRAFT: QuickAddDraft = {
+    amount: "",
+    description: "",
+    categoryId: "",
+    notes: "",
+    owedBackEnabled: false,
+    stagedFilesCount: 0,
+    toAccountId: "",
+  };
+
+  function closeNow() {
+    setConfirmDiscard(false);
+    resetForm();
+    onOpenChange(false);
+  }
+
   function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen) {
-      resetForm();
+    if (nextOpen) {
+      onOpenChange(true);
+      return;
     }
-    onOpenChange(nextOpen);
+    if (isSubmitting) return;
+    // Closing with something typed asks first; an untouched form just closes.
+    if (hasUnsavedChanges(draft, EMPTY_DRAFT)) {
+      setConfirmDiscard(true);
+      return;
+    }
+    closeNow();
   }
 
   function handleTypeChange(newType: DialogType) {
     setType(newType);
-    setCategoryId("");
+    dispatchCategory({ type: "reset" });
+    setFxRequired(null);
+    received.reset();
     if (newType === "transfer") {
       setFromAccountId(selectedAccountId);
-    } else if (type === "transfer") {
+    } else if (type === "transfer" && !defaultAccountId) {
+      // An account page pins its account; a detour through Transfer must not
+      // quietly move the expense to whatever From was set to.
       setAccountId(selectedFromAccountId);
     }
   }
 
   function handleFromAccountChange(value: string) {
     setFromAccountId(value);
+    setFxRequired(null);
+    received.reset();
     if (toAccountId === value) {
       setToAccountId("");
     }
   }
 
-  function handleMakeDefault() {
-    if (!selectedAccount) return;
-    const name = selectedAccount.name;
-    setDefaultAccount.mutate(selectedAccount.id, {
-      onSuccess: () => toast.success(`${name} is now your default`),
-      onError: (err) => toast.error(getErrorMessage(err)),
-    });
+  function handleSwap() {
+    if (!toAccountId) return;
+    const from = selectedFromAccountId;
+    setFromAccountId(toAccountId);
+    setToAccountId(from);
+    setFxRequired(null);
+    received.reset();
+  }
+
+  // "Pay full balance" when the destination is a card with something owed.
+  const fullPayment =
+    isTransfer && toAccount?.type === "credit_card"
+      ? payFullBalance({
+          cardBalance: toAccount.balance,
+          cardCurrency: toAccount.currency,
+          fromCurrency: amountCurrency,
+          rate: received.rate ? Number(received.rate) : undefined,
+        })
+      : null;
+
+  function handlePayFull() {
+    if (!fullPayment) return;
+    setAmount(fullPayment.amount);
+    setAmountMissing(false);
+    if (fullPayment.received !== undefined) received.setValue(fullPayment.received);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -301,18 +391,56 @@ export function CreateTransactionDialog({
     void submit(false);
   }
 
+  // The latest submit, for the keyboard shortcut that waits a tick first.
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+
   /** Saves the entry; with `addAnother` the dialog stays open for the next one. */
   async function submit(addAnother: boolean) {
     if (isSubmitting) return;
     setError("");
-    const finish = () => {
+    dismissQuickAddToast();
+    const what = isTransfer
+      ? `Transfer to ${toAccount?.name ?? "account"}`
+      : (categories.find((c) => c.id === categoryId)?.name ?? "No category");
+    const savedMessage = `Saved ${formatMoney(amount, amountCurrency, hideBalances)} · ${what}`;
+    const finish = (failedReceipts?: { failed: File[]; total: number; txId: string }) => {
+      rememberQuickAdd({
+        type,
+        accountId: isTransfer ? undefined : selectedAccountId,
+        fromAccountId: isTransfer ? selectedFromAccountId : undefined,
+        toAccountId: isTransfer ? toAccountId : undefined,
+        date,
+        savedOn: toLocalDateString(),
+      });
+      if (failedReceipts) {
+        const { failed, total, txId } = failedReceipts;
+        showReceiptFailedToast({
+          failed: failed.length,
+          total,
+          onRetry: () => void retryReceipts(txId, failed, total),
+        });
+      } else if (!addAnother) {
+        showSavedToast({
+          message: savedMessage,
+          onAddAnother: () => {
+            openVia.current = "addAnother";
+            onOpenChange(true);
+          },
+        });
+      } else {
+        toast.success(savedMessage);
+      }
       if (addAnother) resetForAnother();
-      else handleOpenChange(false);
+      else closeNow();
     };
     const noteText = notes.trim() || undefined;
 
     if (amount <= 0) {
-      setError("Amount must be greater than zero");
+      setAmountMissing(true);
+      document.getElementById("tx-amount")?.focus();
       return;
     }
 
@@ -347,7 +475,6 @@ export function CreateTransactionDialog({
         },
         {
           onSuccess: () => {
-            toast.success("Transfer completed");
             finish();
           },
           onError: (err) => {
@@ -389,7 +516,7 @@ export function CreateTransactionDialog({
           created = await createShared.mutateAsync({
             account_id: selectedAccountId,
             category_id:
-              categoryId && categoryId !== "none" ? categoryId : undefined,
+              categoryId || undefined,
             amount,
             description: description.trim() || undefined,
             date: date ? toRFC3339(date) : undefined,
@@ -404,7 +531,7 @@ export function CreateTransactionDialog({
             type: type as TransactionType,
             amount,
             category_id:
-              categoryId && categoryId !== "none" ? categoryId : undefined,
+              categoryId || undefined,
             description: description.trim() || undefined,
             date: date ? toRFC3339(date) : undefined,
             notes: noteText,
@@ -416,34 +543,22 @@ export function CreateTransactionDialog({
       }
 
       const total = stagedFiles.length;
-      const failures = await uploadStagedReceipts(created.id);
-      if (failures > 0) {
-        // The transaction is already saved; per plan R4 the receipts are
-        // recoverable from the edit dialog, so give one clear, actionable
-        // message rather than silently succeeding.
-        toast.error(
-          `Transaction saved, but ${failures} of ${total} receipt${
-            total === 1 ? "" : "s"
-          } failed to upload. Open the transaction to add ${
-            failures === 1 ? "it" : "them"
-          } again.`
-        );
-      } else {
-        toast.success(sharedActive ? "Shared expense created" : "Transaction created");
-      }
-      finish();
+      const failed = await uploadStagedReceipts(created.id, stagedFiles);
+      // The transaction is saved either way; a failed file can be retried
+      // from the toast or added again from the edit dialog.
+      finish(failed.length > 0 ? { failed, total, txId: created.id } : undefined);
     }
   }
 
   // Two-step create: attachments can only be uploaded once the transaction
   // exists, so we upload the staged files sequentially after the create
   // mutation resolves. Individual failures don't block the rest — the
-  // transaction itself is already saved. Returns the number that failed.
-  async function uploadStagedReceipts(txId: string): Promise<number> {
-    if (stagedFiles.length === 0) return 0;
+  // transaction itself is already saved. Returns the files that failed.
+  async function uploadStagedReceipts(txId: string, files: File[]): Promise<File[]> {
+    if (files.length === 0) return [];
     setUploading(true);
-    let failures = 0;
-    for (const file of stagedFiles) {
+    const failures: File[] = [];
+    for (const file of files) {
       const form = new FormData();
       form.append("file", file);
       try {
@@ -452,7 +567,7 @@ export function CreateTransactionDialog({
           form
         );
       } catch {
-        failures += 1;
+        failures.push(file);
       }
     }
     setUploading(false);
@@ -466,21 +581,56 @@ export function CreateTransactionDialog({
     return failures;
   }
 
-  const saveLabel = isSubmitting
-    ? isTransfer
-      ? "Transferring…"
-      : "Saving…"
-    : isTransfer
-      ? "Transfer funds"
-      : type === "income"
-        ? "Save income"
-        : "Save expense";
+  async function retryReceipts(txId: string, files: File[], total: number) {
+    const stillFailed = await uploadStagedReceipts(txId, files);
+    if (stillFailed.length > 0) {
+      showReceiptFailedToast({
+        failed: stillFailed.length,
+        total,
+        onRetry: () => void retryReceipts(txId, stillFailed, total),
+      });
+    } else {
+      showSavedToast({
+        message: `${total === 1 ? "Receipt" : "Receipts"} uploaded`,
+        onAddAnother: () => {
+          openVia.current = "plus";
+          onOpenChange(true);
+        },
+      });
+    }
+  }
+
+  const accountName = isTransfer ? undefined : selectedAccount?.name;
+  const saveLabel = saveButtonLabel({
+    type,
+    amount,
+    currency: amountCurrency,
+    accountName,
+    submitting: isSubmitting,
+    masked: hideBalances,
+  });
+  const footerContext = contextLine({
+    type,
+    categoryName: categories.find((c) => c.id === categoryId)?.name,
+    dateLabel: dateFieldLabel(date, toLocalDateString()),
+    fromName: fromAccount?.name,
+    toName: toAccount?.name,
+  });
+  const [keys, setKeys] = useState(() => shortcutKeys(""));
+  useEffect(() => {
+    setKeys(shortcutKeys(typeof navigator === "undefined" ? "" : navigator.platform));
+  }, []);
+  const prompt = discardPrompt({
+    type,
+    amountLabel: amount > 0 ? formatMoney(amount, amountCurrency, hideBalances) : undefined,
+    description: description.trim() || undefined,
+  });
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         mobileFull
-        className="sm:max-w-md"
+        className="sm:max-w-xl"
         onOpenAutoFocus={(e) => {
           // Amount first: land the cursor there, not on the close button.
           e.preventDefault();
@@ -504,9 +654,15 @@ export function CreateTransactionDialog({
             // Cmd/Ctrl+Enter saves; adding Shift saves and starts another.
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              void submit(e.shiftKey);
+              const another = e.shiftKey;
+              // Let the focused field commit first (an amount like
+              // "3*(4+1" only becomes 15.00 on commit), then save with the
+              // state that commit produced.
+              (document.activeElement as HTMLElement | null)?.blur();
+              setTimeout(() => void submitRef.current(another), 0);
             }
           }}
+          noValidate
           className="flex flex-1 flex-col gap-4"
         >
           <Segmented
@@ -522,146 +678,118 @@ export function CreateTransactionDialog({
 
           {/* Amount: first and largest */}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tx-amount" className="sr-only">
-              Amount
+            <Label htmlFor="tx-amount">
+              {isTransfer ? `Amount sent (${amountCurrency})` : "Amount"}
             </Label>
             <CurrencyInput
               id="tx-amount"
               value={amount}
-              onChange={setAmount}
+              onChange={(cents) => {
+                setAmount(cents);
+                if (cents > 0) setAmountMissing(false);
+              }}
               currency={amountCurrency}
               placeholder="0.00"
               disabled={isSubmitting}
+              aria-invalid={amountMissing || undefined}
+              aria-describedby={amountMissing ? "tx-amount-error" : undefined}
               className="font-figures h-16 pl-16 text-4xl font-medium tracking-tight md:text-4xl"
+            />
+            {amountMissing && (
+              <p
+                id="tx-amount-error"
+                role="alert"
+                className="text-destructive flex items-center gap-1.5 text-[13px]"
+              >
+                <CircleAlert className="size-3.5" aria-hidden />
+                Enter an amount above zero.
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="tx-description">
+              Description
+            </Label>
+            <Input
+              id="tx-description"
+              placeholder={isTransfer ? "e.g. Card payment" : "What was it for? e.g. Lunch"}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              disabled={isSubmitting}
+              maxLength={500}
             />
           </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {error}
-            </div>
-          )}
-
-          {/* Recent categories (expense/income) */}
           {!isTransfer && (
-            <div className="flex flex-col gap-2">
-              <span className="text-muted-foreground text-xs font-medium">
-                Category
-              </span>
-              <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
-                {chipCategories.map((c) => {
-                  const on = categoryId === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      aria-pressed={on}
-                      disabled={isSubmitting}
-                      onClick={() => setCategoryId(on ? "" : c.id)}
-                      className={cn(
-                        "focus-visible:ring-ring/50 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control border pr-3 pl-1.5 text-[13px] whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] disabled:opacity-50 md:h-9",
-                        on
-                          ? "border-primary bg-primary/10 text-foreground"
-                          : "bg-elevated text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <CategoryTile category={c} />
-                      {c.name}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  aria-expanded={showAllCategories}
-                  onClick={() => setShowAllCategories((v) => !v)}
-                  className="focus-visible:ring-ring/50 text-muted-foreground hover:text-foreground inline-flex h-10 shrink-0 items-center rounded-control border border-dashed px-3 text-[13px] outline-none focus-visible:ring-[3px] md:h-9"
-                >
-                  All…
-                </button>
-              </div>
-              {showAllCategories && (
-                <Select
-                  value={categoryId}
-                  onValueChange={setCategoryId}
-                  disabled={isSubmitting}
-                >
-                  <SelectTrigger
-                    id="tx-category"
-                    aria-label="Category"
-                    className="w-full"
-                  >
-                    <SelectValue placeholder="Select category (optional)" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">No category</SelectItem>
-                    {categories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
+            <CategoryQuickGrid
+              categories={categories}
+              recentIds={recentIds}
+              value={categoryId}
+              onChange={(id) => dispatchCategory({ type: "pick", categoryId: id })}
+              suggestedId={suggestion.categoryId}
+              suggestionSource={description.trim()}
+              disabled={isSubmitting}
+            />
           )}
 
           {/* From / To (transfer) */}
           {isTransfer && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tx-from-account">From</Label>
-                <Select
-                  value={selectedFromAccountId}
-                  onValueChange={handleFromAccountChange}
-                  disabled={isSubmitting}
-                >
-                  <SelectTrigger id="tx-from-account" className="w-full">
-                    <SelectValue placeholder="Source" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts
-                      .filter((a) => a.is_active && takesPlainActivity(a))
-                      .map((a) => (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.name} ({a.currency})
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tx-to-account">To</Label>
-                <Select
-                  value={toAccountId}
-                  onValueChange={(v) => {
-                    setToAccountId(v);
-                    setFxRequired(null);
-                  }}
-                  disabled={isSubmitting}
-                >
-                  <SelectTrigger id="tx-to-account" className="w-full">
-                    <SelectValue placeholder="Destination" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {toAccounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name} ({a.currency})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+              <AccountField
+                id="tx-from-account"
+                label="From"
+                accounts={accounts}
+                value={selectedFromAccountId}
+                onChange={handleFromAccountChange}
+                baseCurrency={baseCurrency}
+                disabled={isSubmitting}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Swap From and To"
+                onClick={handleSwap}
+                disabled={isSubmitting || !toAccountId}
+                className="size-11 justify-self-end"
+              >
+                <ArrowUpDown className="sm:rotate-90" />
+              </Button>
+              <AccountField
+                id="tx-to-account"
+                label="To"
+                accounts={toAccounts}
+                value={toAccountId}
+                onChange={(v) => {
+                  setToAccountId(v);
+                  setFxRequired(null);
+                  received.reset();
+                }}
+                baseCurrency={baseCurrency}
+                exclude={[selectedFromAccountId]}
+                disabled={isSubmitting}
+              />
             </div>
+          )}
+
+          {fullPayment && (
+            <button
+              type="button"
+              onClick={handlePayFull}
+              disabled={isSubmitting}
+              className="focus-visible:ring-ring/50 bg-elevated hover:text-foreground text-muted-foreground inline-flex min-h-11 items-center self-start rounded-control border px-3 text-[13px] outline-none focus-visible:ring-[3px] disabled:opacity-50 sm:min-h-9"
+            >
+              Pay full balance ·{" "}
+              {formatMoney(toAccount!.balance, toAccount!.currency, hideBalances)}
+            </button>
           )}
 
           {/* Amount received (cross-currency transfer) */}
           {isTransfer && received.needed && (
             <CrossCurrencyAmount
               id="tx-to-amount"
-              label={`Amount received (${receivedCurrency})`}
+              label={`${toAccount?.name ?? "Destination"} receives (${receivedCurrency})`}
               fromCurrency={amountCurrency}
               fromAmount={amount}
               toCurrency={receivedCurrency}
@@ -672,72 +800,21 @@ export function CreateTransactionDialog({
             />
           )}
 
-          {/* Description, account, date */}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor="tx-description">Description</Label>
-              <Input
-                id="tx-description"
-                placeholder={isTransfer ? "Optional" : "What was it for?"}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                disabled={isSubmitting}
-                maxLength={500}
-              />
-            </div>
-
+          {/* Account, date */}
+          <div className="grid grid-cols-2 gap-3">
             {!isTransfer && !defaultAccountId && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tx-account">Account</Label>
-                <Select
-                  value={selectedAccountId}
-                  onValueChange={setAccountId}
-                  disabled={isSubmitting}
-                >
-                  <SelectTrigger id="tx-account" className="w-full">
-                    <SelectValue placeholder="Select account" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts
-                      .filter((a) => a.is_active && takesPlainActivity(a))
-                      .map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name} ({a.currency})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {selectedAccount && canBeDefaultAccount(selectedAccount) && (
-                  <div className="flex justify-end">
-                    {selectedAccount.id === savedDefaultAccountId ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                        <Star className="size-3 fill-current" />
-                        Default account
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleMakeDefault}
-                        disabled={isSubmitting || setDefaultAccount.isPending}
-                        className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                      >
-                        <Star className="size-3" />
-                        {setDefaultAccount.isPending ? "Saving…" : "Make default"}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="tx-date">Date</Label>
-              <DateInput
-                id="tx-date"
-                value={date}
-                onChange={setDate}
+              <AccountField
+                id="tx-account"
+                label={type === "income" ? "Paid into" : "Paid from"}
+                accounts={accounts}
+                value={selectedAccountId}
+                onChange={setAccountId}
+                baseCurrency={baseCurrency}
                 disabled={isSubmitting}
               />
+            )}
+            <div className={cn(isTransfer || defaultAccountId ? "col-span-2" : "")}>
+              <DateField id="tx-date" value={date} onChange={setDate} disabled={isSubmitting} />
             </div>
           </div>
 
@@ -746,7 +823,7 @@ export function CreateTransactionDialog({
             {type === "expense" && (
               <ExtraToggle
                 icon={<Split />}
-                label="Split with someone"
+                label="Owed back"
                 active={showSplit || owed.enabled}
                 onClick={() => {
                   const next = !(showSplit || owed.enabled);
@@ -815,19 +892,53 @@ export function CreateTransactionDialog({
             />
           )}
 
-          <DialogFooter className="mt-auto items-center sm:justify-between">
-            <span className="text-muted-foreground hidden text-xs sm:inline">
-              <kbd className="font-sans">⌘</kbd>
-              <kbd className="font-sans">↵</kbd> save ·{" "}
-              <kbd className="font-sans">⇧</kbd>
-              <kbd className="font-sans">⌘</kbd>
-              <kbd className="font-sans">↵</kbd> save and add another
-            </span>
-            <Button type="submit" className="max-sm:w-full" disabled={isSubmitting}>
-              {saveLabel}
-            </Button>
-          </DialogFooter>
+          {/* Sticky footer: Save is always in reach, above the keyboard. */}
+          <div className="bg-elevated sticky bottom-0 z-10 mt-auto -mx-5 -mb-[calc(1.25rem+var(--sheet-safe-bottom))] flex flex-col gap-2 border-t px-5 pt-2 pb-[calc(1rem+var(--sheet-safe-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6 sm:pt-4 sm:pb-6">
+            {error && (
+              <div
+                role="alert"
+                className="bg-destructive/10 text-destructive rounded-md p-3 text-sm"
+              >
+                {error}
+              </div>
+            )}
+            <p className="text-muted-foreground truncate text-center text-xs sm:hidden">
+              {footerContext}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="link"
+                  className="hidden sm:inline-flex"
+                  disabled={isSubmitting}
+                  onClick={() => void submit(true)}
+                >
+                  Save and add another
+                </Button>
+                <Button
+                  type="submit"
+                  className="h-12 min-w-0 flex-1 truncate text-base sm:h-9 sm:flex-none sm:text-sm"
+                  disabled={isSubmitting}
+                >
+                  {saveLabel}
+                </Button>
+            </div>
+            <p className="text-muted-foreground hidden text-right text-xs sm:block">
+              <kbd className="font-sans">{keys.mod}</kbd>{" "}
+              <kbd className="font-sans">{keys.enter}</kbd> save ·{" "}
+              <kbd className="font-sans">{keys.shift}</kbd>{" "}
+              <kbd className="font-sans">{keys.mod}</kbd>{" "}
+              <kbd className="font-sans">{keys.enter}</kbd> save and add another
+            </p>
+          </div>
         </form>
+        <DiscardConfirm
+          open={confirmDiscard}
+          title={prompt.title}
+          description={prompt.description}
+          onKeepEditing={() => setConfirmDiscard(false)}
+          onDiscard={closeNow}
+        />
       </DialogContent>
     </Dialog>
   );

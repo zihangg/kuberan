@@ -1,5 +1,5 @@
 import { test, expect, uid } from "./lib/fixtures";
-import { isoDay } from "./lib/ui";
+import { isoDay, pickAccount, quickAddDialog } from "./lib/ui";
 import type { Json } from "./lib/api";
 
 const money = (cents: number): string =>
@@ -90,13 +90,12 @@ test.describe("fixed deposit and loan", () => {
     ).account;
     await app.goto(`/accounts/${loan.id}`);
     await app.getByRole("button", { name: "Make a payment" }).click();
-    const dlg = app.getByRole("dialog");
+    const dlg = quickAddDialog(app);
     await expect(dlg.locator("#tx-to-account")).toContainText(loan.name);
     await dlg.locator("#tx-amount").fill("1000");
     // Pick the source explicitly: the saved default may be another account.
-    await dlg.locator("#tx-from-account").click();
-    await app.getByRole("option", { name: new RegExp(cash.name) }).click();
-    await dlg.getByRole("button", { name: "Transfer funds" }).click();
+    await pickAccount(app, dlg.locator("#tx-from-account"), cash.name);
+    await dlg.getByRole("button", { name: /^Transfer RM/ }).click();
     await expect(dlg).toBeHidden();
     expect(await api.balance(cash.id)).toBe(400_000);
     expect(await api.balance(loan.id)).toBe(1_900_000);

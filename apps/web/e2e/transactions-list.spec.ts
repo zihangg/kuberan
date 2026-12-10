@@ -1,5 +1,5 @@
 import { test, expect, uid } from "./lib/fixtures";
-import { expectToast, isoDay, pickOption } from "./lib/ui";
+import { expectToast, fillDate, isoDay, pickOption } from "./lib/ui";
 import type { Api, Json } from "./lib/api";
 
 interface Seed {
@@ -86,7 +86,10 @@ test.describe("transactions: list", () => {
     await app.getByRole("button", { name: "All time" }).click();
     await app.getByText("Last 90 days").click();
     await expect(app.getByText(count(4))).toBeVisible();
-    await app.getByRole("button", { name: "Last 90 days", exact: true }).click();
+    // While the preset popover animates out it still holds a "Last 90 days"
+    // button; the filter chip comes first in the DOM, the portal last.
+    const chip90 = app.getByRole("button", { name: "Last 90 days", exact: true }).first();
+    await chip90.click();
     await app.getByText("This month", { exact: true }).click();
     const now = new Date();
     const inMonth = [40, 2, 1, 1].filter((d) => {
@@ -120,7 +123,7 @@ test.describe("transactions: list", () => {
     await dlg.getByRole("textbox", { name: "Amount" }).press("Tab");
     await pickOption(app, dlg.getByRole("combobox", { name: "Category" }), "Groceries");
     await pickOption(app, dlg.getByRole("combobox", { name: "Account" }), new RegExp(other.name));
-    await dlg.getByRole("textbox", { name: "Date" }).fill(isoDay(3));
+    await fillDate(dlg.getByRole("textbox", { name: "Date" }), isoDay(3));
     await dlg.getByRole("textbox", { name: "Note" }).fill("edited via e2e");
     await dlg.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dlg).toBeHidden();

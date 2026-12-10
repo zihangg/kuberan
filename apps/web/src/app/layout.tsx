@@ -128,7 +128,8 @@ export default async function RootLayout({
                 <AppearanceSync />
                 <ViewportInsets />
                 {children}
-                <Toaster />
+                {/* Phones: keep toasts above the bottom tab bar (0px when it is not shown). */}
+                <Toaster mobileOffset={{ bottom: "calc(var(--tabbar-h) + 0.75rem)" }} />
               </AuthProvider>
             </QueryProvider>
           </ChartThemeProvider>

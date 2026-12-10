@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useDismissQuickAddToastOnNavigate } from "@/components/transactions/quick-add-toast";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppHeader } from "@/components/layout/app-header";
 import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
@@ -29,6 +30,8 @@ export default function DashboardLayout({
     commandPaletteRef.current?.openAction("transaction");
 
   useShellShortcuts({ onNew: openNewTransaction, onSearch: openPalette });
+  // The "Saved" toast has no timer; leaving the page puts it away.
+  useDismissQuickAddToastOnNavigate();
 
   useEffect(() => {
     if (status === "unauthenticated") {
