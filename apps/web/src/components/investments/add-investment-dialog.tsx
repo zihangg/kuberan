@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { toast } from "sonner";
 import { ApiClientError } from "@/lib/api-client";
-import { toRFC3339 } from "@/lib/format";
+import { toLocalDateString, toRFC3339 } from "@/lib/format";
 import {
   FxRateField,
   isValidFxRate,
@@ -80,7 +80,7 @@ export function AddInvestmentDialog({
   const [quantity, setQuantity] = useState("");
   const [purchasePrice, setPurchasePrice] = useState(0);
   const [walletAddress, setWalletAddress] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(toLocalDateString());
   const [fee, setFee] = useState(0);
   const [notes, setNotes] = useState("");
   const [fxRate, setFxRate] = useState("");
@@ -112,7 +112,7 @@ export function AddInvestmentDialog({
     setQuantity("");
     setPurchasePrice(0);
     setWalletAddress("");
-    setDate(new Date().toISOString().split("T")[0]);
+    setDate(toLocalDateString());
     setFee(0);
     setNotes("");
     setFxRate("");

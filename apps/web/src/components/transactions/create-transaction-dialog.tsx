@@ -56,7 +56,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { toRFC3339 } from "@/lib/format";
+import { toLocalDateString, toRFC3339 } from "@/lib/format";
 import {
   canBeDefaultAccount,
   resolveDefaultAccountId,
@@ -92,10 +92,6 @@ function getErrorMessage(error: unknown): string {
   return "An unexpected error occurred";
 }
 
-function todayISO(): string {
-  return new Date().toISOString().split("T")[0];
-}
-
 interface CreateTransactionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -123,7 +119,7 @@ export function CreateTransactionDialog({
   const [amount, setAmount] = useState(0);
   const [categoryId, setCategoryId] = useState<string>("");
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(toLocalDateString());
   const [error, setError] = useState("");
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -234,7 +230,7 @@ export function CreateTransactionDialog({
     setAmount(0);
     setCategoryId("");
     setDescription("");
-    setDate(todayISO());
+    setDate(toLocalDateString());
     setError("");
     setFromAccountId("");
     setToAccountId("");
