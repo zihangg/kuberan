@@ -45,6 +45,12 @@ export function CategorySheet({
     [categories, query],
   );
   const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Clearing keeps focus (and the phone keyboard) in the search field.
+  const clearSearch = () => {
+    setQuery("");
+    searchRef.current?.focus();
+  };
   const searching = query.trim() !== "";
   // One tab stop in the list: the choice when it is listed, else the top.
   const hasChecked = rows.some((r) => r.category.id === value);
@@ -102,6 +108,7 @@ export function CategorySheet({
               aria-hidden
             />
             <input
+              ref={searchRef}
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -124,7 +131,7 @@ export function CategorySheet({
               <button
                 type="button"
                 aria-label="Clear search"
-                onClick={() => setQuery("")}
+                onClick={clearSearch}
                 className="text-muted-foreground absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center"
               >
                 <X className="size-4" aria-hidden />
@@ -154,7 +161,7 @@ export function CategorySheet({
               <p className="text-muted-foreground text-sm">
                 No category matches “{query.trim()}”.
               </p>
-              <Button type="button" variant="outline" onClick={() => setQuery("")}>
+              <Button type="button" variant="outline" onClick={clearSearch}>
                 Clear search
               </Button>
             </div>

@@ -153,6 +153,9 @@ test.describe("quick add pickers", () => {
       );
       await search.fill("zzzz-no-such");
       await expect(sheet.getByRole("status")).toContainText("No category matches");
+      await sheet.getByRole("button", { name: "Clear search" }).last().click();
+      await expect(search).toHaveValue("");
+      await expect(search).toBeFocused();
       await sheet.getByRole("button", { name: "Close" }).click();
       await expect(dlg).toBeVisible();
 
