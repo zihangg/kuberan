@@ -222,7 +222,7 @@ export function CloseFixedDepositDialog({
                 setInterestOverride(v !== estimatedInterest ? v : null)
               }
               currency={account.currency}
-              placeholder={String(estimatedInterest / 100)}
+              placeholder="0.00"
               disabled={closeFD.isPending}
             />
           </div>

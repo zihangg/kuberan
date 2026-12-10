@@ -27,6 +27,8 @@ export interface CrossAmountState {
   setValue: (cents: number) => void;
   /** Market rate behind the prefill, when one exists. */
   rate: string | undefined;
+  /** Drop the user's edit and follow the market suggestion again. */
+  reset: () => void;
 }
 
 /**
@@ -57,6 +59,7 @@ export function useCrossAmount(
     value,
     setValue: (cents) => setManual({ pair, value: cents }),
     rate: data?.rate,
+    reset: () => setManual(null),
   };
 }
 

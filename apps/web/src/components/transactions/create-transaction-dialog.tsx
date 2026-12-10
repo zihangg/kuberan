@@ -166,6 +166,7 @@ export function CreateTransactionDialog({
     openVia.current = "plus";
     if (defaultType || defaultToAccountId || defaultAccountId) {
       // Opened for a purpose (an account page, "Pay card"): that wins.
+      setDate(toLocalDateString());
       if (defaultType) setType(defaultType);
       if (defaultToAccountId) setToAccountId(defaultToAccountId);
       return;
@@ -257,6 +258,7 @@ export function CreateTransactionDialog({
   );
 
   function resetForm() {
+    received.reset();
     setAccountId("");
     setType("expense");
     setAmount(0);
@@ -279,6 +281,8 @@ export function CreateTransactionDialog({
   // After "save and add another": keep the type, account(s) and date, clear
   // what belongs to the entry just saved, and go back to the amount.
   function resetForAnother() {
+    received.reset();
+    setShowSplit(false);
     setAmount(0);
     dispatchCategory({ type: "reset" });
     setDescription("");
@@ -298,7 +302,7 @@ export function CreateTransactionDialog({
     description,
     categoryId: categoryChoice.touched ? categoryId : "",
     notes,
-    owedBackEnabled: owed.enabled,
+    owedBackEnabled: type === "expense" && owed.enabled,
     stagedFilesCount: stagedFiles.length,
     toAccountId: isTransfer && !defaultToAccountId ? toAccountId : "",
   };
@@ -335,15 +339,21 @@ export function CreateTransactionDialog({
   function handleTypeChange(newType: DialogType) {
     setType(newType);
     dispatchCategory({ type: "reset" });
+    setFxRequired(null);
+    received.reset();
     if (newType === "transfer") {
       setFromAccountId(selectedAccountId);
-    } else if (type === "transfer") {
+    } else if (type === "transfer" && !defaultAccountId) {
+      // An account page pins its account; a detour through Transfer must not
+      // quietly move the expense to whatever From was set to.
       setAccountId(selectedFromAccountId);
     }
   }
 
   function handleFromAccountChange(value: string) {
     setFromAccountId(value);
+    setFxRequired(null);
+    received.reset();
     if (toAccountId === value) {
       setToAccountId("");
     }
@@ -355,6 +365,7 @@ export function CreateTransactionDialog({
     setFromAccountId(toAccountId);
     setToAccountId(from);
     setFxRequired(null);
+    received.reset();
   }
 
   // "Pay full balance" when the destination is a card with something owed.
@@ -379,6 +390,12 @@ export function CreateTransactionDialog({
     e.preventDefault();
     void submit(false);
   }
+
+  // The latest submit, for the keyboard shortcut that waits a tick first.
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
 
   /** Saves the entry; with `addAnother` the dialog stays open for the next one. */
   async function submit(addAnother: boolean) {
@@ -637,9 +654,15 @@ export function CreateTransactionDialog({
             // Cmd/Ctrl+Enter saves; adding Shift saves and starts another.
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              void submit(e.shiftKey);
+              const another = e.shiftKey;
+              // Let the focused field commit first (an amount like
+              // "3*(4+1" only becomes 15.00 on commit), then save with the
+              // state that commit produced.
+              (document.activeElement as HTMLElement | null)?.blur();
+              setTimeout(() => void submitRef.current(another), 0);
             }
           }}
+          noValidate
           className="flex flex-1 flex-col gap-4"
         >
           <Segmented
@@ -741,6 +764,7 @@ export function CreateTransactionDialog({
                 onChange={(v) => {
                   setToAccountId(v);
                   setFxRequired(null);
+                  received.reset();
                 }}
                 baseCurrency={baseCurrency}
                 exclude={[selectedFromAccountId]}

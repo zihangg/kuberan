@@ -148,7 +148,9 @@ function CurrencyInput({
       setInvalidReason(null);
       emit(result.cents);
     } else if (result.reason === "empty") {
+      // Only blanks left: the field is empty, so the value is too.
       setDisplayValue("");
+      emit(0);
     } else {
       // Don't leave a stale value in the form while the field shows an error.
       emit(0);
