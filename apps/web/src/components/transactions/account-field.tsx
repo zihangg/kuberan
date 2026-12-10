@@ -97,7 +97,7 @@ export function AccountField({
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent
             side="bottom"
-            className="max-h-[85dvh] gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)]"
+            className="bottom-(--kb-inset) max-h-(--sheet-max-h) gap-0 rounded-t-xl pb-(--sheet-safe-bottom)"
           >
             <SheetHeader>
               <SheetTitle>{label}</SheetTitle>
@@ -109,7 +109,9 @@ export function AccountField({
           </SheetContent>
         </Sheet>
       ) : (
-        <Popover open={open} onOpenChange={setOpen}>
+        // modal: the quick-add dialog's scroll lock would otherwise eat
+        // the wheel over this portalled list.
+        <Popover open={open} onOpenChange={setOpen} modal>
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
           <PopoverContent
             align="start"

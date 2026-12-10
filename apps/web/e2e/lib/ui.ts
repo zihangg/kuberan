@@ -29,10 +29,13 @@ export async function pickAccount(page: Page, trigger: Locator, name: string | R
   await expect(trigger).toContainText(typeof name === "string" ? name : matcher);
 }
 
-/** Pick a category from the full searchable list behind the "Search all" tile. */
+/**
+ * Pick a category from the full searchable list behind the "All categories" tile
+ * (a popover on desktop, a bottom sheet on phones).
+ */
 export async function pickCategoryFromSearch(page: Page, dlg: Locator, name: string) {
-  await dlg.getByRole("button", { name: "Search all" }).click();
-  await page.getByPlaceholder("Find a category").fill(name);
+  await dlg.getByRole("button", { name: "All categories" }).click();
+  await page.getByPlaceholder(/Find a category|Search categories/).fill(name);
   await page.getByRole("option", { name: new RegExp(`(^|\\s)${escapeRe(name)}$`) }).first().click();
 }
 
@@ -101,4 +104,45 @@ export async function openAddTransaction(page: Page) {
   const dialog = quickAddDialog(page);
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** Assert the mouse wheel over `list` scrolls it (it must overflow first). */
+export async function expectWheelScrolls(page: Page, list: Locator) {
+  await expect(list).toBeVisible();
+  const overflow = await list.evaluate((e) => e.scrollHeight - e.clientHeight);
+  expect(overflow, "the list overflows, so there is something to scroll").toBeGreaterThan(20);
+  const box = await list.boundingBox();
+  if (!box) throw new Error("list has no box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => list.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+}
+
+/** Swipe up on `list` with real touch events and assert it scrolled. */
+export async function expectTouchScrolls(page: Page, list: Locator) {
+  await expect(list).toBeVisible();
+  // Let the sheet finish sliding in, or the swipe lands on a moving target.
+  await list.evaluate((e) =>
+    Promise.all(
+      (e.closest('[role="dialog"]') ?? e).getAnimations({ subtree: true }).map((a) => a.finished)
+    )
+  );
+  const overflow = await list.evaluate((e) => e.scrollHeight - e.clientHeight);
+  expect(overflow, "the list overflows, so there is something to scroll").toBeGreaterThan(20);
+  const box = await list.boundingBox();
+  if (!box) throw new Error("list has no box");
+  const cdp = await page.context().newCDPSession(page);
+  const x = box.x + box.width / 2;
+  const from = box.y + box.height * 0.8;
+  const to = box.y + box.height * 0.2;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] });
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: from + ((to - from) * i) / 12 }],
+    });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await expect.poll(() => list.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
 }

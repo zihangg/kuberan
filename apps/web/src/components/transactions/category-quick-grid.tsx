@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 
+import { moveFocus } from "@/lib/roving-focus";
 import { cn } from "@/lib/utils";
 import { nextCategoryOnTap, quickGridIds } from "@/lib/category-quick-grid";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { CategoryPicker, CategoryTile, flattenCategories } from "./category-picker";
+import { CategorySheet } from "./category-sheet";
 import type { Category } from "@/types/models";
 
 interface CategoryQuickGridProps {
@@ -29,7 +32,7 @@ const LABEL_ID = "category-quick-grid-label";
 const TILE =
   "flex min-h-16 flex-col items-center justify-start gap-1 rounded-lg border px-1 py-2 text-center transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-/** 7 quick category tiles plus "Search all", for the quick-add dialog. */
+/** 7 quick category tiles plus "All categories", for the quick-add dialog. */
 export function CategoryQuickGrid({
   categories,
   recentIds,
@@ -53,6 +56,25 @@ export function CategoryQuickGrid({
     suggestedId,
     pinnedId,
   });
+  const isMobile = useIsMobile();
+  const gridRef = useRef<HTMLDivElement>(null);
+  const pickFromList = (id: string) => {
+    setPinnedId(id);
+    onChange(id);
+  };
+  const searchTile = (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-haspopup="dialog"
+      className={cn(TILE, "bg-elevated text-muted-foreground hover:bg-accent")}
+    >
+      <span className="flex size-8 items-center justify-center">
+        <Search className="size-4" aria-hidden />
+      </span>
+      <span className="text-[11px] leading-tight">All categories</span>
+    </button>
+  );
   const fromSuggestion = !!value && value === suggestedId && !!suggestionSource;
 
   return (
@@ -68,8 +90,10 @@ export function CategoryQuickGrid({
         )}
       </div>
       <div
+        ref={gridRef}
         role="radiogroup"
         aria-labelledby={LABEL_ID}
+        onKeyDown={(e) => moveFocus(e, gridRef.current, 4)}
         className="grid grid-cols-4 gap-2"
       >
         {ids.map((id) => {
@@ -82,6 +106,8 @@ export function CategoryQuickGrid({
               type="button"
               role="radio"
               aria-checked={selected}
+              // One tab stop: the selected tile, else the first.
+              tabIndex={(value && ids.includes(value) ? selected : id === ids[0]) ? 0 : -1}
               disabled={disabled}
               onClick={() => onChange(nextCategoryOnTap(value, id))}
               className={cn(
@@ -101,28 +127,22 @@ export function CategoryQuickGrid({
             </button>
           );
         })}
-        <CategoryPicker
-          categories={categories}
-          value={value}
-          allowNone={false}
-          onSelect={(id) => {
-            if (!id) return;
-            setPinnedId(id);
-            onChange(id);
-          }}
-          align="end"
-        >
-          <button
-            type="button"
-            disabled={disabled}
-            className={cn(TILE, "bg-elevated text-muted-foreground hover:bg-accent")}
+        {isMobile ? (
+          <CategorySheet categories={categories} value={value} onSelect={pickFromList}>
+            {searchTile}
+          </CategorySheet>
+        ) : (
+          <CategoryPicker
+            categories={categories}
+            value={value}
+            allowNone={false}
+            onSelect={(id) => id && pickFromList(id)}
+            align="end"
+            modal
           >
-            <span className="flex size-8 items-center justify-center">
-              <Search className="size-4" aria-hidden />
-            </span>
-            <span className="text-[11px] leading-tight">Search all</span>
-          </button>
-        </CategoryPicker>
+            {searchTile}
+          </CategoryPicker>
+        )}
       </div>
     </div>
   );

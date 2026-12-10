@@ -92,7 +92,7 @@ export function DateField({ id, value, onChange, disabled }: DateFieldProps) {
           </SheetContent>
         </Sheet>
       ) : (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={setOpen} modal>
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
           <PopoverContent align="start" aria-label="Date" className="w-auto p-0">
             <p className="px-4 pt-3 text-sm font-semibold">Date</p>
