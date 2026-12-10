@@ -101,7 +101,7 @@ test.describe("transactions: create", () => {
     await pickAccount(app, dlg.locator("#tx-account"), acc.name);
     // An expense with an income category: the picker lists only categories of
     // the dialog's type, so a mismatch cannot be chosen from the UI at all.
-    await dlg.getByRole("button", { name: "Search all" }).click();
+    await dlg.getByRole("button", { name: "All categories" }).click();
     await expect(app.getByRole("option", { name: /Groceries$/ })).toBeVisible();
     await expect(app.getByRole("option", { name: /Salary$/ })).toHaveCount(0);
     await expect(app.getByRole("option", { name: /Bonus$/ })).toHaveCount(0);
