@@ -22,7 +22,7 @@ amount and the account: `Save RM 12.50 · DBS Everyday`, `Save +RM 100.00 · DBS
 `Transfer RM 500.00` for a transfer. No "Save + new" button on phones.
 
 ### Category
-- A 4-column grid of 7 tiles + a "Search all" tile (opens the full searchable picker).
+- A 4-column grid of 7 tiles + an "All categories" tile (opens the full list: a bottom sheet to browse or search on phones, a search popover on desktop; one matcher, lib/category-search.ts).
 - The 7 are the most recently used categories of this type, topped up alphabetically.
 - A category picked from search takes the **last** slot; the others do not move.
 - Typing a description asks `POST /api/v1/transactions/suggest-category` (rules, then history; debounced). The

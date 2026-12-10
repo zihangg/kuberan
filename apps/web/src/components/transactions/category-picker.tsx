@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { categoryRows, normalizeQuery } from "@/lib/category-search";
 import { UNCATEGORISED } from "@/lib/transaction-list";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Tile } from "@/components/ui/tile";
@@ -67,6 +68,12 @@ interface CategoryPickerProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   align?: "start" | "center" | "end";
+  /**
+   * Inside a dialog, pass true: the popover is portalled out of the dialog,
+   * whose scroll lock would otherwise swallow the wheel and touch scrolling
+   * of the list. A modal popover takes the lock over while it is open.
+   */
+  modal?: boolean;
   className?: string;
 }
 
@@ -82,6 +89,7 @@ export function CategoryPicker({
   open,
   onOpenChange,
   align = "start",
+  modal = false,
   className,
 }: CategoryPickerProps) {
   const [innerOpen, setInnerOpen] = useState(false);
@@ -90,61 +98,73 @@ export function CategoryPicker({
     setInnerOpen(next);
     onOpenChange?.(next);
   };
-  const flat = useMemo(
-    () =>
-      flattenCategories(categories).sort((a, b) => a.name.localeCompare(b.name)),
-    [categories]
-  );
+  const [query, setQuery] = useState("");
+  const rows = useMemo(() => categoryRows(categories, query), [categories, query]);
+  const needle = normalizeQuery(query);
+  const searching = needle !== "";
+  // The fixed rows show while browsing, or when the search names them.
+  const showNone =
+    allowNone &&
+    (!searching ||
+      normalizeQuery(allowUncategorised ? noneLabel : `${noneLabel} uncategorised`).includes(needle));
+  const showUncategorised =
+    allowUncategorised &&
+    (!searching || "uncategorised uncategorized".includes(needle));
+  const pick = (id: string | null) => {
+    onSelect(id);
+    setOpen(false);
+    setQuery("");
+  };
 
   return (
-    <Popover open={isOpen} onOpenChange={setOpen}>
+    <Popover
+      open={isOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+      modal={modal}
+    >
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align={align} className={cn("w-64 p-0", className)}>
-        <Command>
-          <CommandInput placeholder="Find a category" />
-          <CommandList>
-            <CommandEmpty>No categories found.</CommandEmpty>
-            {allowNone && (
-              <CommandItem
-                // In a filter the none row means "any", so it must not
-                // match a search for "uncategorised".
-                value={
-                  allowUncategorised
-                    ? "__none__ any category"
-                    : "__none__ no category uncategorised"
-                }
-                onSelect={() => {
-                  onSelect(null);
-                  setOpen(false);
-                }}
-              >
+      <PopoverContent align={align} className={cn("w-72 p-0", className)}>
+        {/* One matcher on every screen: lib/category-search ranks, cmdk
+            only renders the rows and drives the arrow keys. */}
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder="Find a category"
+            value={query}
+            onValueChange={setQuery}
+          />
+          <CommandList className="max-h-[min(22rem,var(--radix-popover-content-available-height))]">
+            <CommandEmpty>No category matches “{query.trim()}”.</CommandEmpty>
+            {showNone && (
+              <CommandItem value="__none__" onSelect={() => pick(null)}>
                 <span className="text-muted-foreground">{noneLabel}</span>
                 {!value && <Check className="ml-auto size-4" />}
               </CommandItem>
             )}
-            {allowUncategorised && (
-              <CommandItem
-                value="__uncategorised__ uncategorised uncategorized no category"
-                onSelect={() => {
-                  onSelect(UNCATEGORISED);
-                  setOpen(false);
-                }}
-              >
+            {showUncategorised && (
+              <CommandItem value="__uncategorised__" onSelect={() => pick(UNCATEGORISED)}>
                 <span>Uncategorised</span>
                 {value === UNCATEGORISED && <Check className="ml-auto size-4" />}
               </CommandItem>
             )}
-            {flat.map((c) => (
+            {rows.map(({ category: c, parentName, depth }) => (
               <CommandItem
                 key={c.id}
-                value={`${c.name} ${c.id}`}
-                onSelect={() => {
-                  onSelect(c.id);
-                  setOpen(false);
-                }}
+                value={c.id}
+                onSelect={() => pick(c.id)}
+                className={cn(depth === 1 && "pl-7")}
               >
                 <CategoryTile category={c} />
-                <span className="truncate">{c.name}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{c.name}</span>
+                  {searching && parentName && (
+                    <span className="text-muted-foreground truncate text-xs">
+                      in {parentName}
+                    </span>
+                  )}
+                </span>
                 {value === c.id && <Check className="ml-auto size-4" />}
               </CommandItem>
             ))}
