@@ -3,5 +3,5 @@
 # JobQueue for conversation_timeout to fire, and the health heartbeat uses it.
 python-telegram-bot[job-queue]==22.8
 APScheduler==3.11.3
-httpx==0.28.1
+httpx==0.29.0
 python-dotenv==1.2.4
