@@ -1,5 +1,6 @@
 "use client";
 
+import { Pin } from "lucide-react";
 import { Money } from "@/components/ui/money";
 import { Tile } from "@/components/ui/tile";
 import { FxNotice } from "@/components/ui/fx-notice";
@@ -62,6 +63,12 @@ export function BudgetCard({
             {budget.name !== name ? ` · ${budget.name}` : ""}
           </p>
         </div>
+        {budget.is_pinned && (
+          <Pin
+            aria-label="Shown on Home"
+            className="fill-primary text-primary size-3 shrink-0"
+          />
+        )}
         <BudgetStatusChip status={status} />
       </div>
 

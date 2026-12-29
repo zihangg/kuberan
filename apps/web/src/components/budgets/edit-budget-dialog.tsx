@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ApiClientError } from "@/lib/api-client";
 import { useUpdateBudget } from "@/hooks/use-budgets";
 import { REPORTING_CURRENCIES } from "@/lib/currencies";
+import { HOME_BUDGETS_PINNED_CAP } from "@/lib/home";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,6 +60,7 @@ export function EditBudgetDialog({
   const [currency, setCurrency] = useState("");
   const [amount, setAmount] = useState(0);
   const [period, setPeriod] = useState<BudgetPeriod>("monthly");
+  const [isPinned, setIsPinned] = useState(false);
   const [error, setError] = useState("");
 
   const updateBudget = useUpdateBudget(budget?.id ?? "");
@@ -80,6 +82,7 @@ export function EditBudgetDialog({
       setCurrency(budget.currency);
       setAmount(budget.amount);
       setPeriod(budget.period);
+      setIsPinned(budget.is_pinned);
       setError("");
     }
   }, [budget]);
@@ -126,6 +129,7 @@ export function EditBudgetDialog({
     if (amount !== budget.amount) payload.amount = amount;
     if (selectedCurrency !== budget.currency) payload.currency = selectedCurrency;
     if (period !== budget.period) payload.period = period;
+    if (isPinned !== budget.is_pinned) payload.is_pinned = isPinned;
 
     if (Object.keys(payload).length === 0) {
       onOpenChange(false);
@@ -237,6 +241,29 @@ export function EditBudgetDialog({
               currency={selectedCurrency}
             />
           )}
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <input
+                id="edit-budget-pinned"
+                type="checkbox"
+                checked={isPinned}
+                onChange={(e) => setIsPinned(e.target.checked)}
+                disabled={isSubmitting}
+                aria-describedby="edit-budget-pinned-hint"
+                className="border-input accent-primary h-4 w-4 rounded"
+              />
+              <Label htmlFor="edit-budget-pinned">Pin to Home</Label>
+            </div>
+            <p
+              id="edit-budget-pinned-hint"
+              className="text-muted-foreground text-xs"
+            >
+              Home shows only your pinned budgets, up to{" "}
+              {HOME_BUDGETS_PINNED_CAP}. With none pinned, it shows the monthly
+              ones you&apos;ve used the most.
+            </p>
+          </div>
 
           <DialogFooter className="sm:justify-between">
             <div className="flex gap-1">

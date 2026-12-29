@@ -346,6 +346,8 @@ func (s *exportService) transactionRows(userID string, accountCurrency map[strin
 var budgetsHeader = []string{
 	"id", "name", "category_id", "period", "amount", "amount_formatted", "currency", "is_active",
 	"created_at", "updated_at", "deleted_at",
+	// Last, so positional readers of the earlier columns are unaffected.
+	"is_pinned",
 }
 
 func (s *exportService) budgetRows(userID string, emit exportEmit) error {
@@ -355,7 +357,8 @@ func (s *exportService) budgetRows(userID string, emit exportEmit) error {
 			b := &batch[i]
 			if err := emit(b.ID, exportText(b.Name), b.CategoryID, string(b.Period),
 				exportInt(b.Amount), exportCents(b.Amount), b.Currency, exportBool(b.IsActive),
-				exportTime(b.CreatedAt), exportTime(b.UpdatedAt), exportDeleted(b.DeletedAt)); err != nil {
+				exportTime(b.CreatedAt), exportTime(b.UpdatedAt), exportDeleted(b.DeletedAt),
+				exportBool(b.IsPinned)); err != nil {
 				return err
 			}
 		}

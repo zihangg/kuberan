@@ -38,6 +38,8 @@ type UpdateBudgetRequest struct {
 	Amount   *int64               `json:"amount" binding:"omitempty,gt=0"`
 	Period   *models.BudgetPeriod `json:"period" binding:"omitempty,budget_period"`
 	IsActive *bool                `json:"is_active,omitempty"`
+	// IsPinned pins the budget to the Home card, or unpins it.
+	IsPinned *bool `json:"is_pinned,omitempty"`
 	// Currency optionally changes the budget's currency (ISO 4217).
 	Currency string `json:"currency" binding:"omitempty,iso4217"`
 }
@@ -220,7 +222,7 @@ func (h *BudgetHandler) UpdateBudget(c *gin.Context) {
 	}
 
 	budget, err := h.budgetService.UpdateBudget(userID, budgetID, req.Name, req.Amount, req.Period, req.IsActive,
-		services.WithBudgetCurrency(req.Currency))
+		services.WithBudgetCurrency(req.Currency), services.WithBudgetPinned(req.IsPinned))
 	if err != nil {
 		respondWithError(c, err)
 		return

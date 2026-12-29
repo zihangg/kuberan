@@ -371,6 +371,39 @@ func TestUpdateBudget(t *testing.T) {
 	})
 }
 
+func TestUpdateBudget_Pinned(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	defer testutil.TeardownTestDB(t, db)
+	svc := NewBudgetService(db)
+	user := testutil.CreateTestUser(t, db)
+	cat := testutil.CreateTestCategory(t, db, user.ID, models.CategoryTypeExpense)
+	budget, err := svc.CreateBudget(user.ID, cat.ID, "Groceries", 50000, models.BudgetPeriodMonthly)
+	testutil.AssertNoError(t, err)
+	if budget.IsPinned {
+		t.Fatal("a new budget should start unpinned")
+	}
+
+	yes, no := true, false
+	steps := []struct {
+		name   string
+		pinned *bool
+		want   bool
+	}{
+		{"pin", &yes, true},
+		{"nil leaves it pinned", nil, true},
+		{"unpin", &no, false},
+	}
+	for _, st := range steps {
+		_, err := svc.UpdateBudget(user.ID, budget.ID, "Food", nil, nil, nil, WithBudgetPinned(st.pinned))
+		testutil.AssertNoError(t, err)
+		got, err := svc.GetBudgetByID(user.ID, budget.ID)
+		testutil.AssertNoError(t, err)
+		if got.IsPinned != st.want {
+			t.Errorf("%s: is_pinned = %v, want %v", st.name, got.IsPinned, st.want)
+		}
+	}
+}
+
 func TestGetUserBudgets_Ordering(t *testing.T) {
 	// GetUserBudgets orders by created_at DESC (newest first) deterministically.
 	db := testutil.SetupTestDB(t)

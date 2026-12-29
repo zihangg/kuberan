@@ -9327,6 +9327,10 @@ const docTemplate = `{
                 "is_active": {
                     "type": "boolean"
                 },
+                "is_pinned": {
+                    "description": "IsPinned pins the budget to the Home card, or unpins it.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string",
                     "maxLength": 100,
@@ -9995,6 +9999,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "is_active": {
+                    "type": "boolean"
+                },
+                "is_pinned": {
+                    "description": "IsPinned puts the budget on the Home card in place of the default pick.",
                     "type": "boolean"
                 },
                 "name": {

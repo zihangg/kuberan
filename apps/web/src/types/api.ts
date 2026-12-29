@@ -453,6 +453,7 @@ export interface UpdateBudgetRequest {
   amount?: number; // cents, > 0
   period?: BudgetPeriod;
   is_active?: boolean;
+  is_pinned?: boolean;
   /** ISO 4217 */
   currency?: string;
 }

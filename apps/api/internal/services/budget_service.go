@@ -193,6 +193,9 @@ func (s *budgetService) UpdateBudget(
 	if isActive != nil {
 		updates["is_active"] = *isActive
 	}
+	if o.pinned != nil {
+		updates["is_pinned"] = *o.pinned
+	}
 	if o.currency != "" {
 		currency, cErr := s.resolveBudgetCurrency(userID, o.currency)
 		if cErr != nil {

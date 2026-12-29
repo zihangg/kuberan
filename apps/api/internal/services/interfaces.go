@@ -538,12 +538,19 @@ type BudgetOption func(*budgetOptions)
 
 type budgetOptions struct {
 	currency string
+	pinned   *bool
 }
 
 // WithBudgetCurrency sets the budget's ISO 4217 currency. On create the default
 // is the user's base currency; on update an empty value leaves it unchanged.
 func WithBudgetCurrency(code string) BudgetOption {
 	return func(o *budgetOptions) { o.currency = code }
+}
+
+// WithBudgetPinned pins the budget to the Home card or unpins it. A nil value
+// leaves it unchanged. It applies to updates only: new budgets start unpinned.
+func WithBudgetPinned(pinned *bool) BudgetOption {
+	return func(o *budgetOptions) { o.pinned = pinned }
 }
 
 // BudgetServicer defines the contract for budget-related business logic.
