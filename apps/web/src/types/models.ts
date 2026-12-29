@@ -295,6 +295,8 @@ export interface Budget extends BaseModel {
   amount: number; // cents
   period: BudgetPeriod;
   is_active: boolean;
+  /** Shown on the Home card, in place of the default pick. */
+  is_pinned: boolean;
   /** ISO 4217 currency of `amount` and of progress figures. */
   currency: string;
   category?: Category; // preloaded relation

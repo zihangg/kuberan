@@ -9,6 +9,7 @@ import {
   onboardingSteps,
   monthFlow,
   pickHomeAccounts,
+  pickHomeBudgets,
 } from "./home";
 
 describe("balanceSheet", () => {
@@ -93,6 +94,95 @@ describe("budgetStatus", () => {
     expect(budgetStatus(75)).toBe("close");
     expect(budgetStatus(100)).toBe("close");
     expect(budgetStatus(100.5)).toBe("over");
+  });
+});
+
+describe("pickHomeBudgets", () => {
+  const budget = (
+    id: string,
+    period: "monthly" | "yearly",
+    extra: Partial<{ is_pinned: boolean; is_active: boolean }> = {}
+  ) => ({ id, period, is_active: true, is_pinned: false, ...extra });
+  const used = (budget_id: string, percentage: number) => ({
+    budget_id,
+    percentage,
+    budgeted: 100,
+    spent: percentage,
+    remaining: 100 - percentage,
+    currency: "MYR",
+    fx_missing: false,
+  });
+  const ids = (r: { shown: { budget: { id: string } }[] }) =>
+    r.shown.map((s) => s.budget.id);
+
+  it("shows the most used monthly budgets, not yearly ones", () => {
+    const r = pickHomeBudgets(
+      [
+        budget("y1", "yearly"),
+        budget("m1", "monthly"),
+        budget("m2", "monthly"),
+      ],
+      [used("y1", 98), used("m1", 10), used("m2", 40)]
+    );
+    expect(ids(r)).toEqual(["m2", "m1"]);
+    expect(r.hidden).toBe(1);
+  });
+
+  it("shows yearly budgets when there are no monthly ones", () => {
+    const r = pickHomeBudgets(
+      [
+        budget("y1", "yearly"),
+        budget("y2", "yearly"),
+        budget("off", "monthly", { is_active: false }),
+      ],
+      [used("y1", 10), used("y2", 20)]
+    );
+    expect(ids(r)).toEqual(["y2", "y1"]);
+    expect(r.hidden).toBe(0);
+  });
+
+  it("limits the default pick to three", () => {
+    const r = pickHomeBudgets(
+      ["a", "b", "c", "d", "e"].map((id) => budget(id, "monthly")),
+      []
+    );
+    expect(ids(r)).toEqual(["a", "b", "c"]);
+    expect(r.hidden).toBe(2);
+  });
+
+  it("shows exactly the pinned budgets, monthly first", () => {
+    const r = pickHomeBudgets(
+      [
+        budget("y", "yearly", { is_pinned: true }),
+        budget("m", "monthly", { is_pinned: true }),
+        budget("hot", "monthly"),
+      ],
+      [used("y", 90), used("m", 5), used("hot", 150)]
+    );
+    expect(ids(r)).toEqual(["m", "y"]);
+    expect(r.hidden).toBe(1);
+  });
+
+  it("caps pinned budgets at five", () => {
+    const r = pickHomeBudgets(
+      ["a", "b", "c", "d", "e", "f"].map((id) =>
+        budget(id, "monthly", { is_pinned: true })
+      ),
+      []
+    );
+    expect(ids(r)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(r.hidden).toBe(1);
+  });
+
+  it("ignores a pinned budget that is paused", () => {
+    const r = pickHomeBudgets(
+      [
+        budget("paused", "monthly", { is_pinned: true, is_active: false }),
+        budget("m", "monthly"),
+      ],
+      []
+    );
+    expect(ids(r)).toEqual(["m"]);
   });
 });
 

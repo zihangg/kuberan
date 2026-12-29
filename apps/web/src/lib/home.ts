@@ -1,4 +1,10 @@
-import type { Account, PortfolioSnapshot, Transaction } from "@/types/models";
+import type {
+  Account,
+  Budget,
+  BudgetProgress,
+  PortfolioSnapshot,
+  Transaction,
+} from "@/types/models";
 
 /** The three lines of the Home balance-sheet panel, in cents of the snapshot's currency. */
 export interface BalanceSheet {
@@ -149,6 +155,57 @@ export function budgetStatus(percentage: number): BudgetStatus {
   if (percentage > 100) return "over";
   if (percentage >= 75) return "close";
   return "ok";
+}
+
+/** Rows on the Home budgets card when nothing is pinned. */
+export const HOME_BUDGETS_DEFAULT = 3;
+
+/** Most pinned budgets the card lists; the rest go behind its "+N more" link. */
+export const HOME_BUDGETS_PINNED_CAP = 5;
+
+export interface HomeBudgetsPick<B> {
+  shown: { budget: B; progress?: BudgetProgress }[];
+  /** Active budgets left off the card. */
+  hidden: number;
+}
+
+/**
+ * The budgets on the Home card: exactly the pinned ones when there are any.
+ * Otherwise the most used monthly budgets, or yearly ones for a user who has
+ * no monthly budgets. The two periods are never ranked against each other:
+ * late in the year every yearly budget is mostly used, which says nothing
+ * about how it compares with this month's. Pinned budgets of both periods
+ * list the monthly ones first.
+ */
+export function pickHomeBudgets<
+  B extends Pick<Budget, "id" | "is_active" | "is_pinned" | "period">,
+>(
+  budgets: readonly B[],
+  progressList: readonly BudgetProgress[]
+): HomeBudgetsPick<B> {
+  const progressById = new Map(progressList.map((p) => [p.budget_id, p]));
+  const rank = (list: readonly B[]) =>
+    list
+      .map((budget) => ({ budget, progress: progressById.get(budget.id) }))
+      .sort(
+        (a, b) => (b.progress?.percentage ?? 0) - (a.progress?.percentage ?? 0)
+      );
+  const active = budgets.filter((b) => b.is_active);
+  const pinned = active.filter((b) => b.is_pinned);
+  const pool = pinned.length > 0 ? pinned : active;
+  const monthly = rank(pool.filter((b) => b.period === "monthly"));
+  const yearly = rank(pool.filter((b) => b.period === "yearly"));
+
+  let shown: HomeBudgetsPick<B>["shown"];
+  if (pinned.length > 0) {
+    shown = [...monthly, ...yearly].slice(0, HOME_BUDGETS_PINNED_CAP);
+  } else {
+    shown = (monthly.length > 0 ? monthly : yearly).slice(
+      0,
+      HOME_BUDGETS_DEFAULT
+    );
+  }
+  return { shown, hidden: active.length - shown.length };
 }
 
 /** Cumulative series of per-day totals, for the month spend line. */

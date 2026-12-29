@@ -10,20 +10,14 @@ import { Money } from "@/components/ui/money";
 import { FxNotice } from "@/components/ui/fx-notice";
 import { HomeCard, CategoryTile } from "@/components/dashboard/home-bits";
 import { useBudgets, useBudgetsProgress } from "@/hooks/use-budgets";
-import { budgetStatus } from "@/lib/home";
-import {
-  BudgetProgressBar,
-  findProgress,
-} from "@/components/budgets/budget-visuals";
+import { budgetStatus, pickHomeBudgets } from "@/lib/home";
+import { BudgetProgressBar } from "@/components/budgets/budget-visuals";
 
 /**
- * How many budgets the Home card lists. It sits in a row beside the spend and
- * cash-flow cards, so it must not grow with the number of budgets: the rest
- * are summarised in a "+N more" link to the budgets page.
+ * The user's pinned budgets, else the most used monthly ones
+ * (`pickHomeBudgets`). The card sits in a row beside the spend and cash-flow
+ * cards, so the list is capped and the rest go behind a "+N more" link.
  */
-const TOP_N = 3;
-
-/** Budgets closest to (or past) their limit, most used first. */
 export function BudgetsCard() {
   const {
     data: budgetsData,
@@ -38,22 +32,10 @@ export function BudgetsCard() {
 
   const isLoading = budgetsLoading || progressLoading;
 
-  const { rows, hidden } = useMemo(() => {
-    const budgets = budgetsData?.data ?? [];
-    const sorted = budgets
-      .map((budget) => ({
-        budget,
-        progress: findProgress(progressList, budget.id),
-      }))
-      .sort(
-        (a, b) => (b.progress?.percentage ?? 0) - (a.progress?.percentage ?? 0)
-      );
-    const total = budgetsData?.total_items ?? sorted.length;
-    return {
-      rows: sorted.slice(0, TOP_N),
-      hidden: Math.max(total - TOP_N, 0),
-    };
-  }, [budgetsData, progressList]);
+  const { shown: rows, hidden } = useMemo(
+    () => pickHomeBudgets(budgetsData?.data ?? [], progressList ?? []),
+    [budgetsData, progressList]
+  );
 
   const anyFxMissing = rows.some((r) => r.progress?.fx_missing ?? false);
 
@@ -113,8 +95,15 @@ export function BudgetsCard() {
               <CategoryTile category={budget.category} size="sm" />
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium leading-none">
-                    {budget.name}
+                  <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-none">
+                    <span className="truncate text-sm font-medium leading-tight">
+                      {budget.name}
+                    </span>
+                    {budget.period === "yearly" && (
+                      <span className="shrink-0 text-xs leading-none text-muted-foreground">
+                        Yearly
+                      </span>
+                    )}
                   </span>
                   {status === "over" ? (
                     <Badge tone="neg">
