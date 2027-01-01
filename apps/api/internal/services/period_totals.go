@@ -33,7 +33,7 @@ const (
 // goLayout is the Go time layout of a bucket key ("2006-01-02" / "2006-01").
 func (g periodGranularity) goLayout() string {
 	if g == periodMonth {
-		return "2006-01"
+		return monthLayout
 	}
 	return "2006-01-02"
 }

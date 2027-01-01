@@ -194,3 +194,28 @@ test.describe("insights", () => {
     ).toBeVisible();
   });
 });
+
+test.describe("daily spending ahead of UTC", () => {
+  test.use({ timezoneId: "Asia/Kuala_Lumpur" });
+
+  /** Whole calendar months only: first item is the 1st, last item the month's end. */
+  function expectWholeMonth(days: Json[]) {
+    const [year, month] = days[0].date.split("-").map(Number);
+    const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    expect(days[0].date.slice(8, 10)).toBe("01");
+    expect(days).toHaveLength(length);
+    expect(days[length - 1].date.slice(0, 7)).toBe(days[0].date.slice(0, 7));
+  }
+
+  test("the home spend line starts on the 1st, not the day before", async ({ app }) => {
+    const response = app.waitForResponse((r) => r.url().includes("/transactions/daily-spending"));
+    await app.goto("/");
+    expectWholeMonth((await (await response).json()).data);
+  });
+
+  test("the insights calendar covers the month's own days", async ({ app }) => {
+    const response = app.waitForResponse((r) => r.url().includes("/transactions/daily-summary"));
+    await app.goto("/analytics");
+    expectWholeMonth((await (await response).json()).data);
+  });
+});

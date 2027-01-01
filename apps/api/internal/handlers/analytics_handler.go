@@ -22,7 +22,7 @@ func NewAnalyticsHandler(typical services.TypicalServicer) *AnalyticsHandler {
 
 // GetTypical returns the user's typical month.
 // @Summary     Get typical month
-// @Description Averages over the last N complete months (default 6, 1 to 24), in the base currency: monthly income, spending and saved percentage, the average cumulative daily spending curve (31 points) and average spending by category. months_used says how many months the averages cover (0 when there is no history).
+// @Description What a typical month looks like over the last N complete months (default 6, 1 to 24), in the base currency: average monthly income and saved percentage, and median spending (so a one-off does not skew it) per month, as a cumulative daily curve (31 points) and by category (a total of 0 means fewer than half of the months had spending in it). months_used says how many months the figures cover (0 when there is no history).
 // @Tags        analytics
 // @Produce     json
 // @Security    BearerAuth

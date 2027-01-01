@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { UNCATEGORISED } from "@/lib/transaction-list";
-import { localDayStartUTC, localDayEndUTC } from "@/lib/format";
+import { calendarDayRange, localDayStartUTC, localDayEndUTC } from "@/lib/format";
 import {
   optimisticId,
   patchInPage,
@@ -466,7 +466,7 @@ export function useDailySpending(from: string, to: string) {
     queryFn: () =>
       apiClient.get<{ data: DailySpendingItem[] }>(
         "/api/v1/transactions/daily-spending",
-        { from_date: localDayStartUTC(from), to_date: localDayEndUTC(to) }
+        calendarDayRange(from, to)
       ),
     select: (res) => res.data,
   });
@@ -478,7 +478,7 @@ export function useDailySummary(from: string, to: string) {
     queryFn: () =>
       apiClient.get<{ data: DailySummaryItem[] }>(
         "/api/v1/transactions/daily-summary",
-        { from_date: localDayStartUTC(from), to_date: localDayEndUTC(to) }
+        calendarDayRange(from, to)
       ),
     select: (res) => res.data,
   });

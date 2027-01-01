@@ -30,8 +30,10 @@ func newTransferFXEnv(t *testing.T) (*transferFXEnv, func(id string) int64, Tran
 
 	rate, err := fx.ParseRate("4.4712")
 	testutil.AssertNoError(t, err)
+	// UTC, as RecordRates stores it: SQLite compares timestamps as text, so a
+	// local time ahead of UTC would look newer than the lookup time.
 	testutil.AssertNoError(t, db.Create(&models.FXRate{
-		Base: "USD", Quote: "MYR", Rate: rate, RecordedAt: time.Now().Add(-time.Hour), Source: "test",
+		Base: "USD", Quote: "MYR", Rate: rate, RecordedAt: time.Now().UTC().Add(-time.Hour), Source: "test",
 	}).Error)
 
 	usd := testutil.CreateTestCashAccountWithBalance(t, db, user.ID, 200000)

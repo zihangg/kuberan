@@ -196,11 +196,17 @@ func TestE2ESpendingTools(t *testing.T) {
 	})
 
 	t.Run("get_monthly_summary is in the base currency", func(t *testing.T) {
+		// The fixture's EUR expense is two days old, so it falls in the previous
+		// month in the first days of a month; add one that is always in this month.
+		if _, err := e.svc.Transactions.CreateTransaction(e.user.ID, e.acc["revolut"].ID, ptr(e.cat["dining"].ID),
+			models.TransactionTypeExpense, 500, "Airport coffee", day(0), services.TransactionMeta{}); err != nil {
+			t.Fatal(err)
+		}
 		out := s.call("get_monthly_summary", map[string]any{"months": 1}).ok(t)
 		month := time.Now().UTC().Format("2006-01")
 		contains(t, out, "Monthly Summary (last 1 months, in MYR)", month)
-		// The salary and groceries fall in the current month only when it is not
-		// the first days of the month; assert the totals that are always present.
+		// The salary and groceries may fall in the previous month too, so only the
+		// header, the month and the flag are asserted.
 		if strings.Contains(out, "Note: some amounts are excluded") == false {
 			t.Errorf("the unconvertible EUR expense must be flagged:\n%s", out)
 		}

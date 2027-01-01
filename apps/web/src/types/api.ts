@@ -1079,16 +1079,20 @@ export interface AccountSparkline {
 export interface TypicalMonth {
   /** Months asked for. */
   months: number;
-  /** Months the averages cover; 0 means there is no history yet. */
+  /** Months the figures cover; 0 means there is no history yet. */
   months_used: number;
   currency: string;
   avg_income: number; // cents per month
-  avg_spending: number; // cents per month
+  /** Median spending per month (cents), so a one-off does not skew it. */
+  typical_spending: number;
   /** (income - spending) / income over the window, percent with one decimal. */
   saved_percent: number;
-  /** Average cumulative spending after day 1..31 of a month (31 points, cents). */
+  /** Median cumulative spending after day 1..31 of a month (31 points, cents). */
   daily_cumulative: number[];
-  /** Average spending per month by category, largest first. */
+  /**
+   * Median spending per month by category, largest first. A total of 0 means the
+   * category was used in fewer than half of the months.
+   */
   by_category: SpendingByCategoryItem[];
   fx_missing: boolean;
   unconverted: UnconvertedAmount[];

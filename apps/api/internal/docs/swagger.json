@@ -1027,7 +1027,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Averages over the last N complete months (default 6, 1 to 24), in the base currency: monthly income, spending and saved percentage, the average cumulative daily spending curve (31 points) and average spending by category. months_used says how many months the averages cover (0 when there is no history).",
+                "description": "What a typical month looks like over the last N complete months (default 6, 1 to 24), in the base currency: average monthly income and saved percentage, and median spending (so a one-off does not skew it) per month, as a cumulative daily curve (31 points) and by category (a total of 0 means fewer than half of the months had spending in it). months_used says how many months the figures cover (0 when there is no history).",
                 "produces": [
                     "application/json"
                 ],
@@ -12646,14 +12646,11 @@
             "type": "object",
             "properties": {
                 "avg_income": {
-                    "description": "AvgIncome and AvgSpending are per-month averages.",
-                    "type": "integer"
-                },
-                "avg_spending": {
+                    "description": "AvgIncome is the mean income per month.",
                     "type": "integer"
                 },
                 "by_category": {
-                    "description": "ByCategory is the average monthly spending per category, largest first.",
+                    "description": "ByCategory is the median monthly spending per category, largest first. It\nlists every category with spending in the window: a Total of 0 means the\ncategory was used in fewer than half of the months. Medians do not add up,\nso the rows need not sum to TypicalSpending.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/kuberan_internal_services.SpendingByCategoryItem"
@@ -12663,7 +12660,7 @@
                     "type": "string"
                 },
                 "daily_cumulative": {
-                    "description": "DailyCumulative is the average cumulative spending after day 1..31 of a\nmonth (always 31 points; a shorter month holds its total after its last\nday).",
+                    "description": "DailyCumulative is the median cumulative spending after day 1..31 of a\nmonth (always 31 points; a shorter month holds its total after its last\nday). It never decreases and ends at TypicalSpending.",
                     "type": "array",
                     "items": {
                         "type": "integer"
@@ -12678,12 +12675,16 @@
                     "type": "integer"
                 },
                 "months_used": {
-                    "description": "MonthsUsed is how many of them the averages cover: the months from the\nuser's first income or expense in the window, so a new user is not\naveraged against empty months. 0 means there is no history yet and\nevery figure is zero.",
+                    "description": "MonthsUsed is how many of them the figures cover: the months from the\nuser's first income or expense in the window, so a new user is not\ncompared with empty months. 0 means there is no history yet and\nevery figure is zero.",
                     "type": "integer"
                 },
                 "saved_percent": {
                     "description": "SavedPercent is (income - spending) / income over the window, in\npercent with one decimal; 0 when there was no income.",
                     "type": "number"
+                },
+                "typical_spending": {
+                    "description": "TypicalSpending is the median spending per month.",
+                    "type": "integer"
                 },
                 "unconverted": {
                     "type": "array",

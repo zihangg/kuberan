@@ -47,7 +47,7 @@ function yearMonth(date: string): { year: number; month: number } {
 
 /**
  * What a typical month's spending comes to by `today` for the month that
- * starts at `monthStart` ("YYYY-MM-DD"): the full average for a past month,
+ * starts at `monthStart` ("YYYY-MM-DD"): the full typical month for a past month,
  * the typical pace up to today for the current month, and null for a future
  * month or when there is no history.
  */
@@ -61,12 +61,12 @@ export function typicalSpendFor(
   const here = today.getFullYear() * 12 + today.getMonth();
   const there = year * 12 + month;
   if (there > here) return null;
-  if (there < here) return typical.avg_spending;
+  if (there < here) return typical.typical_spending;
   return typicalAtDay(typical.daily_cumulative, today.getDate());
 }
 
 /**
- * The factor that turns a typical month's per-category averages into what is
+ * The factor that turns a typical month's per-category amounts into what is
  * typical by today (1 for a past month, the pace share for the current one).
  * Null when no comparison makes sense.
  */
@@ -76,10 +76,10 @@ export function typicalScale(
   today: Date,
 ): number | null {
   const spend = typicalSpendFor(typical, monthStart, today);
-  if (spend === null || !hasTypical(typical) || typical.avg_spending <= 0) {
+  if (spend === null || !hasTypical(typical) || typical.typical_spending <= 0) {
     return spend === null ? null : 1;
   }
-  return spend / typical.avg_spending;
+  return spend / typical.typical_spending;
 }
 
 /** Stable key of a category row; uncategorised spending has a null id. */
@@ -90,28 +90,43 @@ export function categoryKey(item: Pick<SpendingByCategoryItem, "category_id">) {
 export interface CategoryTypical {
   /** Typical amount for the period, in cents. */
   typical: number;
-  /** Percent versus typical; null for a category with no history. */
+  /** Percent versus typical; null when there is no typical amount. */
   pct: number | null;
+  /** Has history, but not in most months, so its typical amount is zero. */
+  occasional: boolean;
+}
+
+/** Why a category has no percentage to show. */
+export function noTypicalLabel(c: Pick<CategoryTypical, "occasional">): string {
+  return c.occasional
+    ? "Not something you spend on most months"
+    : "No history for this category";
 }
 
 /**
  * Compares each category's spending with its typical amount, scaled to the
- * period. Categories the user has no history for map to a typical of 0.
+ * period. Categories the user has no history for map to a typical of 0, as do
+ * occasional ones (spending in fewer than half of the months).
  */
 export function categoryComparison(
   items: readonly SpendingByCategoryItem[],
   typical: TypicalMonth,
   scale: number,
 ): Map<string, CategoryTypical> {
-  const avg = new Map(
+  const medians = new Map(
     typical.by_category.map((c) => [categoryKey(c), c.total] as const),
   );
   return new Map(
     items.map((item) => {
-      const t = Math.round((avg.get(categoryKey(item)) ?? 0) * scale);
+      const monthly = medians.get(categoryKey(item));
+      const t = Math.round((monthly ?? 0) * scale);
       return [
         categoryKey(item),
-        { typical: t, pct: vsTypicalPercent(item.total, t) },
+        {
+          typical: t,
+          pct: vsTypicalPercent(item.total, t),
+          occasional: monthly === 0,
+        },
       ] as const;
     }),
   );

@@ -13,6 +13,9 @@ import (
 // dayLayout is the layout of the UTC day keys used by RatesByDay and datedValuer.
 const dayLayout = "2006-01-02"
 
+// monthLayout is the key format of a calendar month, a prefix of dayLayout.
+const monthLayout = "2006-01"
+
 // utcDay truncates t to the start of its UTC day.
 func utcDay(t time.Time) time.Time {
 	t = t.UTC()
