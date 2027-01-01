@@ -262,6 +262,23 @@ export function localDayEndUTC(dateStr: string): string {
   return new Date(year, month - 1, day, 23, 59, 59, 999).toISOString();
 }
 
+/**
+ * Query params for endpoints that bucket by UTC calendar day (daily spending and
+ * daily summary). They read only the date part of what they are sent, so a local
+ * midnight sent as an instant starts the range a day early in timezones ahead of
+ * UTC and ends it a day late behind UTC; calendar dates have no such shift.
+ * @param from - First day: a local calendar date (YYYY-MM-DD) or an instant
+ * @param to - Last day, inclusive: a local calendar date or an instant
+ */
+export function calendarDayRange(
+  from: string,
+  to: string
+): { from_date: string; to_date: string } {
+  const day = (v: string) =>
+    v.includes("T") ? toLocalDateString(new Date(v)) : v;
+  return { from_date: day(from), to_date: day(to) };
+}
+
 // ---- Fixed deposit enum labels ----
 
 import type { PayoutType, PayoutFrequency, Compounding } from "@/types/models";

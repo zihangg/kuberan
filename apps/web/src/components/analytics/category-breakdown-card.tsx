@@ -22,6 +22,7 @@ import {
   categoryComparison,
   categoryKey,
   hasTypical,
+  noTypicalLabel,
   typicalScale,
   vsTypicalLabel,
   vsTypicalTone,
@@ -59,7 +60,7 @@ export function CategoryBreakdownCard({
   const rest = items.slice(MAX_ROWS).reduce((s, i) => s + i.total, 0);
   const max = Math.max(1, ...items.map((i) => i.total));
 
-  // "vs typical" compares each category with its monthly average, scaled to
+  // "vs typical" compares each category with its typical month, scaled to
   // how far into the month it is when the period is the current month.
   const scale = wholeMonth
     ? typicalScale(typicalQuery.data, fromDate, new Date())
@@ -151,12 +152,14 @@ export function CategoryBreakdownCard({
                         )}
                         title={
                           cmp.pct === null
-                            ? "No history for this category"
+                            ? noTypicalLabel(cmp)
                             : vsTypicalLabel(cmp.pct)
                         }
                       >
                         {cmp.pct === null
-                          ? "New"
+                          ? cmp.occasional
+                            ? "Occasional"
+                            : "New"
                           : cmp.pct === 0
                             ? "On par"
                             : `${cmp.pct < 0 ? "−" : "+"}${Math.abs(cmp.pct)}%`}
@@ -199,7 +202,7 @@ export function CategoryBreakdownCard({
                         )}
                       >
                         {cmp.pct === null
-                          ? "No history for this category"
+                          ? noTypicalLabel(cmp)
                           : vsTypicalLabel(cmp.pct)}
                       </span>
                     )}

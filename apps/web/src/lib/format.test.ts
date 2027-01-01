@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   MASKED_AMOUNT,
   MINUS_SIGN,
+  calendarDayRange,
   formatMoney,
   formatMoneyParts,
 } from "./format";
@@ -64,5 +65,36 @@ describe("compact money below 1,000", () => {
     expect(formatMoneyParts(28190, "MYR", true).fraction).toBe("");
     expect(formatMoneyParts(28190, "MYR", true).integer).toBe("282");
     expect(formatMoneyParts(123456, "MYR", true).fraction).toMatch(/K/);
+  });
+});
+
+describe("calendarDayRange", () => {
+  const originalTZ = process.env.TZ;
+  afterEach(() => {
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
+  });
+
+  // The API buckets by UTC day, so a local midnight sent as an instant would
+  // start the range on the wrong day anywhere but UTC.
+  it.each(["Asia/Kuala_Lumpur", "UTC", "America/New_York"])(
+    "keeps the local calendar days of a month's instants in %s",
+    (tz) => {
+      process.env.TZ = tz;
+      const from = new Date(2026, 11, 1).toISOString();
+      const to = new Date(2026, 11, 31, 23, 59, 59).toISOString();
+      expect(calendarDayRange(from, to)).toEqual({
+        from_date: "2026-12-01",
+        to_date: "2026-12-31",
+      });
+    }
+  );
+
+  it("passes calendar dates through", () => {
+    process.env.TZ = "Asia/Kuala_Lumpur";
+    expect(calendarDayRange("2026-12-01", "2026-12-31")).toEqual({
+      from_date: "2026-12-01",
+      to_date: "2026-12-31",
+    });
   });
 });

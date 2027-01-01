@@ -121,7 +121,7 @@ func TestAnalyticsTypicalFlow_ScopedAndShaped(t *testing.T) {
 	}
 	d := parseJSON(t, rec)["data"].(map[string]interface{})
 	if d["currency"] != "MYR" || d["months_used"].(float64) != 1 || d["avg_income"].(float64) != 300000 ||
-		d["avg_spending"].(float64) != 120000 || d["saved_percent"].(float64) != 60 {
+		d["typical_spending"].(float64) != 120000 || d["saved_percent"].(float64) != 60 {
 		t.Errorf("typical = %v", d)
 	}
 	if len(d["daily_cumulative"].([]interface{})) != 31 || len(d["by_category"].([]interface{})) != 1 {
@@ -134,7 +134,7 @@ func TestAnalyticsTypicalFlow_ScopedAndShaped(t *testing.T) {
 		t.Fatalf("typical B: %d %s", rec.Code, rec.Body.String())
 	}
 	d = parseJSON(t, rec)["data"].(map[string]interface{})
-	if d["months_used"].(float64) != 0 || d["avg_spending"].(float64) != 0 {
+	if d["months_used"].(float64) != 0 || d["typical_spending"].(float64) != 0 {
 		t.Errorf("user B typical = %v", d)
 	}
 

@@ -43,8 +43,8 @@ func TestGetTypical_AveragesCompleteMonthsFromFirstActivity(t *testing.T) {
 	if got.MonthsUsed != 2 || got.Months != 6 || got.Currency != "USD" || got.FXMissing {
 		t.Fatalf("meta = %+v", got)
 	}
-	if got.AvgIncome != 4000 || got.AvgSpending != 1750 {
-		t.Errorf("avg income/spending = %d/%d, want 4000/1750", got.AvgIncome, got.AvgSpending)
+	if got.AvgIncome != 4000 || got.TypicalSpending != 1750 {
+		t.Errorf("avg income/typical spending = %d/%d, want 4000/1750", got.AvgIncome, got.TypicalSpending)
 	}
 	if got.SavedPercent != 56.3 {
 		t.Errorf("saved = %v, want 56.3", got.SavedPercent)
@@ -62,6 +62,74 @@ func TestGetTypical_AveragesCompleteMonthsFromFirstActivity(t *testing.T) {
 	}
 }
 
+// One month with a huge one-off must not move the typical month: the curve, the
+// month total and the categories are medians, not averages.
+func TestGetTypical_OneOffMonthDoesNotSkew(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	defer testutil.TeardownTestDB(t, db)
+	u := p4User(t, db, "USD")
+	a := testutil.CreateTestCashAccountWithBalance(t, db, u.ID, 0)
+	rent := testutil.CreateTestCategory(t, db, u.ID, models.CategoryTypeExpense)
+	wedding := testutil.CreateTestCategory(t, db, u.ID, models.CategoryTypeExpense)
+	add := func(cat string, amount int64, at time.Time) {
+		t.Helper()
+		testutil.AssertNoError(t, db.Create(&models.Transaction{
+			UserID: u.ID, AccountID: a.ID, CategoryID: &cat, Type: models.TransactionTypeExpense, Amount: amount, Date: at,
+		}).Error)
+	}
+	for back, amount := range map[int]int64{1: 1000, 2: 1100, 3: 1200, 4: 1300, 5: 1400} {
+		add(rent.ID, amount, monthDay(back, 3))
+	}
+	add(wedding.ID, 5000000, monthDay(2, 6))
+
+	got, err := NewTypicalService(db, nil).GetTypical(u.ID, 6)
+	testutil.AssertNoError(t, err)
+
+	if got.MonthsUsed != 5 {
+		t.Fatalf("months used = %d, want 5", got.MonthsUsed)
+	}
+	// Month totals: 1000, 1200, 1300, 1400 and 5001100.
+	if got.TypicalSpending != 1300 {
+		t.Errorf("typical spending = %d, want 1300", got.TypicalSpending)
+	}
+	for day, want := range map[int]int64{2: 0, 3: 1200, 5: 1200, 6: 1300, 31: 1300} {
+		if got.DailyCumulative[day-1] != want {
+			t.Errorf("curve[day %d] = %d, want %d", day, got.DailyCumulative[day-1], want)
+		}
+	}
+	// The one-off category stays listed with a typical amount of zero, so a
+	// client can tell "occasional" from "never seen".
+	if len(got.ByCategory) != 2 {
+		t.Fatalf("by category = %+v, want 2 rows", got.ByCategory)
+	}
+	if c := got.ByCategory[0]; c.CategoryID == nil || *c.CategoryID != rent.ID || c.Total != 1200 {
+		t.Errorf("first category = %+v, want rent at 1200", c)
+	}
+	if c := got.ByCategory[1]; c.CategoryID == nil || *c.CategoryID != wedding.ID || c.Total != 0 {
+		t.Errorf("second category = %+v, want the one-off at 0", c)
+	}
+}
+
+func TestMedian(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   []int64
+		want int64
+	}{
+		{"empty", nil, 0},
+		{"one", []int64{7}, 7},
+		{"odd, unsorted", []int64{9, 1, 5}, 5},
+		{"even averages the middle two", []int64{100, 1, 4, 2}, 3},
+		{"even rounds half away from zero", []int64{1, 2}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := median(tc.in); got != tc.want {
+				t.Errorf("median(%v) = %d, want %d", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGetTypical_NoHistoryAndValidation(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	defer testutil.TeardownTestDB(t, db)
@@ -70,7 +138,7 @@ func TestGetTypical_NoHistoryAndValidation(t *testing.T) {
 
 	got, err := svc.GetTypical(u.ID, 6)
 	testutil.AssertNoError(t, err)
-	if got.MonthsUsed != 0 || got.AvgSpending != 0 || len(got.DailyCumulative) != 31 || got.ByCategory == nil || got.Unconverted == nil {
+	if got.MonthsUsed != 0 || got.TypicalSpending != 0 || len(got.DailyCumulative) != 31 || got.ByCategory == nil || got.Unconverted == nil {
 		t.Errorf("empty = %+v", got)
 	}
 	for _, m := range []int{0, 25} {
@@ -97,7 +165,7 @@ func TestGetTypical_ScopedToUserAndFlagsMissingRates(t *testing.T) {
 
 	got, err := NewTypicalService(db, NewFXService(db, testFXStaleness)).GetTypical(u.ID, 3)
 	testutil.AssertNoError(t, err)
-	if got.AvgSpending != 1000 || !got.FXMissing {
+	if got.TypicalSpending != 1000 || !got.FXMissing {
 		t.Errorf("typical = %+v, want only the USD 1000 and fx_missing", got)
 	}
 	if len(got.Unconverted) != 1 || got.Unconverted[0].Currency != "EUR" {

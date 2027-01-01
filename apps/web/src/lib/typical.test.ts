@@ -19,7 +19,7 @@ const typical: TypicalMonth = {
   months_used: 3,
   currency: "MYR",
   avg_income: 500000,
-  avg_spending: 3100,
+  typical_spending: 3100,
   saved_percent: 40,
   daily_cumulative: curve,
   by_category: [
@@ -36,6 +36,13 @@ const typical: TypicalMonth = {
       category_color: "",
       category_icon: "",
       total: 1100,
+    },
+    {
+      category_id: "wedding",
+      category_name: "Wedding",
+      category_color: "",
+      category_icon: "",
+      total: 0,
     },
   ],
   fx_missing: false,
@@ -85,7 +92,7 @@ describe("vsTypical", () => {
 describe("typicalSpendFor / typicalScale", () => {
   const today = new Date(2026, 10, 10); // 10 Nov 2026
 
-  it("uses the full average for a past month", () => {
+  it("uses the full typical month for a past month", () => {
     expect(typicalSpendFor(typical, "2026-10-01", today)).toBe(3100);
     expect(typicalScale(typical, "2026-10-01", today)).toBe(1);
   });
@@ -116,11 +123,14 @@ describe("categoryComparison", () => {
         category_icon: "",
         total: 400,
       },
+      { ...typical.by_category[2], total: 900 },
     ];
     const cmp = categoryComparison(items, typical, 0.5);
-    expect(cmp.get("food")).toEqual({ typical: 1000, pct: 50 });
-    expect(cmp.get("uncategorized")).toEqual({ typical: 550, pct: 100 });
-    expect(cmp.get("new")).toEqual({ typical: 0, pct: null });
+    expect(cmp.get("food")).toEqual({ typical: 1000, pct: 50, occasional: false });
+    expect(cmp.get("uncategorized")).toEqual({ typical: 550, pct: 100, occasional: false });
+    expect(cmp.get("new")).toEqual({ typical: 0, pct: null, occasional: false });
+    // Seen before, but not in most months: not "new".
+    expect(cmp.get("wedding")).toEqual({ typical: 0, pct: null, occasional: true });
   });
 });
 

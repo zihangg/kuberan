@@ -1147,15 +1147,43 @@ type categoryTotals struct {
 	Unconverted []UnconvertedAmount
 }
 
-// totalsByCategory groups transactions of a single type by category and enriches
-// each row with category metadata (name, color, icon). One query joins accounts
-// and groups by (UTC day, account currency, category); each group is converted
-// to the user's base currency at its own day's rate and rolled up per category
-// in Go. Groups with no rate are left out (never counted 1:1) and reported in
-// Unconverted. Rows are sorted by amount descending. Uncategorized transactions
-// collapse into a single "Uncategorized" row. Categories whose converted total
-// is 0 (e.g. fully reimbursable expenses) are omitted. Items is never nil.
-func (s *transactionService) totalsByCategory(userID string, txnType models.TransactionType, from, to time.Time) (*categoryTotals, error) {
+// categoryRef identifies a category in a grouped result; the zero value is
+// "Uncategorized".
+type categoryRef struct {
+	id  string
+	set bool
+}
+
+// pointer returns the category ID, or nil for "Uncategorized".
+func (r categoryRef) pointer() *string {
+	if !r.set {
+		return nil
+	}
+	id := r.id
+	return &id
+}
+
+// categoryDayTotal is one category's total on one UTC day, converted to the
+// user's base currency (one row per account currency).
+type categoryDayTotal struct {
+	Day      string // dayLayout
+	Category categoryRef
+	Amount   int64
+}
+
+// categoryDayTotals is the result of transactionService.categoryDayTotals.
+type categoryDayTotals struct {
+	Rows     []categoryDayTotal
+	Currency string
+	// Unconverted holds the amounts left out for want of a rate, by currency.
+	Unconverted map[string]int64
+}
+
+// categoryDayTotals totals transactions of a single type per (UTC day, account
+// currency, category). One query joins accounts and groups; each group is
+// converted to the user's base currency at its own day's rate. Groups with no
+// rate are left out (never counted 1:1) and reported in Unconverted.
+func (s *transactionService) categoryDayTotals(userID string, txnType models.TransactionType, from, to time.Time) (*categoryDayTotals, error) {
 	type categorySpend struct {
 		Bucket     string
 		At         time.Time
@@ -1196,27 +1224,44 @@ func (s *transactionService) totalsByCategory(userID string, txnType models.Tran
 		}
 	}
 
-	type catKey struct {
-		id  string
-		set bool
+	out := &categoryDayTotals{
+		Rows:        make([]categoryDayTotal, 0, len(results)),
+		Currency:    base,
+		Unconverted: map[string]int64{},
 	}
-	sums := map[catKey]int64{}
-	order := []catKey{}
-	unconverted := map[string]int64{}
 	for _, r := range results {
-		k := catKey{}
-		if r.CategoryID != nil {
-			k = catKey{id: *r.CategoryID, set: true}
-		}
-		converted, ok := dv.Convert(r.Total, r.Currency, dayKey(isPostgres, r.Bucket, r.At))
+		day := dayKey(isPostgres, r.Bucket, r.At)
+		converted, ok := dv.Convert(r.Total, r.Currency, day)
 		if !ok {
-			unconverted[normalizeCode(r.Currency)] += r.Total
+			out.Unconverted[normalizeCode(r.Currency)] += r.Total
 			continue
 		}
-		if _, seen := sums[k]; !seen {
-			order = append(order, k)
+		ref := categoryRef{}
+		if r.CategoryID != nil {
+			ref = categoryRef{id: *r.CategoryID, set: true}
 		}
-		sums[k] += converted
+		out.Rows = append(out.Rows, categoryDayTotal{Day: day, Category: ref, Amount: converted})
+	}
+	return out, nil
+}
+
+// totalsByCategory rolls categoryDayTotals up per category and enriches each
+// row with category metadata (name, color, icon). Rows are sorted by amount
+// descending. Uncategorized transactions collapse into a single
+// "Uncategorized" row. Categories whose converted total is 0 (e.g. fully
+// reimbursable expenses) are omitted. Items is never nil.
+func (s *transactionService) totalsByCategory(userID string, txnType models.TransactionType, from, to time.Time) (*categoryTotals, error) {
+	days, err := s.categoryDayTotals(userID, txnType, from, to)
+	if err != nil {
+		return nil, err
+	}
+	sums := map[categoryRef]int64{}
+	order := []categoryRef{}
+	for _, r := range days.Rows {
+		if _, seen := sums[r.Category]; !seen {
+			order = append(order, r.Category)
+		}
+		sums[r.Category] += r.Amount
 	}
 
 	catIDs := make([]string, 0, len(order))
@@ -1232,19 +1277,15 @@ func (s *transactionService) totalsByCategory(userID string, txnType models.Tran
 
 	out := &categoryTotals{
 		Items:       make([]SpendingByCategoryItem, 0, len(order)),
-		Currency:    base,
-		FXMissing:   len(unconverted) > 0,
-		Unconverted: unconvertedList(unconverted),
+		Currency:    days.Currency,
+		FXMissing:   len(days.Unconverted) > 0,
+		Unconverted: unconvertedList(days.Unconverted),
 	}
 	for _, k := range order {
 		if sums[k] <= 0 {
 			continue
 		}
-		var id *string
-		if k.set {
-			cid := k.id
-			id = &cid
-		}
+		id := k.pointer()
 		item := SpendingByCategoryItem{CategoryID: id, Total: sums[k]}
 		item.CategoryName, item.CategoryColor, item.CategoryIcon = categoryDisplay(categories, id)
 		out.Total += sums[k]
