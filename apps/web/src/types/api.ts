@@ -99,6 +99,8 @@ export interface UpdateProfileSettingsRequest {
   default_account_id?: string | null; // null clears the default
   /** ISO 4217 reporting currency; 400 UNSUPPORTED_CURRENCY if it can't be converted. */
   base_currency?: string;
+  /** IANA time zone name; anything else is a 400. */
+  time_zone?: string;
   first_name?: string;
   last_name?: string;
   /** Changing the email requires `current_password`; 409 DUPLICATE_EMAIL if taken. */

@@ -27,6 +27,7 @@ import {
   setAuthCookie,
   startSession,
 } from "@/lib/auth";
+import { browserTimeZone, timeZoneToSave } from "@/lib/time-zone";
 import { broadcastAuthEvent, subscribeAuthEvents } from "@/lib/auth-channel";
 
 /**
@@ -125,6 +126,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // The server needs the user's time zone to date what is recorded without the
+  // browser (the Telegram bot). Save this browser's once, when none is set;
+  // a failure is retried on the next load.
+  const userId = user?.id;
+  const missingZone = timeZoneToSave(user?.time_zone, browserTimeZone());
+  useEffect(() => {
+    if (!userId || !missingZone) return;
+    apiClient
+      .patch<ProfileResponse>("/api/v1/profile", { time_zone: missingZone })
+      .then((res) => {
+        setUser((prev) =>
+          prev?.id === userId
+            ? { ...prev, time_zone: res.user.time_zone }
+            : prev
+        );
+        // "This month" may have moved with the zone.
+        void queryClient.invalidateQueries();
+      })
+      .catch(() => undefined);
+  }, [userId, missingZone, queryClient]);
 
   // Another tab logged in or out. Drop everything cached for the previous
   // session: a logout ends this tab's session too (they share the cookie),

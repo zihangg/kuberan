@@ -254,6 +254,7 @@ func (s *telegramService) GetUserWithAuthToken(telegramUserID int64) (*TelegramU
 		Email:           user.Email,
 		AuthToken:       token,
 		DefaultCurrency: link.DefaultCurrency,
+		Today:           dayIn(user.TimeZone, nowFunc()).Format(dayLayout),
 	}, nil
 }
 

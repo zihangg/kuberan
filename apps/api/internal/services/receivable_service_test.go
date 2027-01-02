@@ -236,13 +236,15 @@ func TestCreateSharedExpense_Validation(t *testing.T) {
 			t.Errorf("name/key = %q/%q", r.CounterpartyName, r.CounterpartyKey)
 		}
 	})
-	t.Run("date defaults to now and description is kept", func(t *testing.T) {
+	t.Run("date defaults to today and description is kept", func(t *testing.T) {
 		e := newRecEnv(t)
 		in := e.in(300, ShareModeEqual, models.ReceivableKindSplit, rcpEqual("A")...)
 		in.Date = time.Time{}
+		freezeNow(t, "2027-01-02T10:00:00Z")
 		x := e.mustCreate(in)
-		if time.Since(x.Date) > time.Minute || x.Description != "dinner" {
-			t.Errorf("date/description = %v / %q", x.Date, x.Description)
+		assertDay(t, "expense", x.Date, "2027-01-02")
+		if x.Description != "dinner" {
+			t.Errorf("description = %q", x.Description)
 		}
 	})
 }
@@ -474,7 +476,8 @@ func TestSettle_TargetAccountTypes(t *testing.T) {
 }
 
 func TestSettle_Details(t *testing.T) {
-	t.Run("default description, null category, date defaults to now", func(t *testing.T) {
+	t.Run("default description, null category, date defaults to today", func(t *testing.T) {
+		freezeNow(t, "2027-01-02T10:00:00Z")
 		e := newRecEnv(t)
 		x := e.split(6000, "Alex", "Sam")
 		_, s := e.mustSettle(x.Receivables[0].ID, 500)
@@ -483,9 +486,8 @@ func TestSettle_Details(t *testing.T) {
 		if rt.Description != "Repayment from Alex: dinner" || rt.CategoryID != nil || rt.Type != models.TransactionTypeReimbursement {
 			t.Errorf("reimbursement = %+v", rt)
 		}
-		if time.Since(rt.Date) > time.Minute || time.Since(s.Date) > time.Minute {
-			t.Errorf("dates = %v / %v, want now", rt.Date, s.Date)
-		}
+		assertDay(t, "reimbursement", rt.Date, "2027-01-02")
+		assertDay(t, "settlement", s.Date, "2027-01-02")
 	})
 	t.Run("explicit date and description", func(t *testing.T) {
 		e := newRecEnv(t)

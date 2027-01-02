@@ -327,7 +327,11 @@ func (s *budgetService) GetBudgetProgress(userID, budgetID string) (*BudgetProgr
 		return nil, err
 	}
 
-	periodStart, periodEnd := periodWindow(budget.Period, time.Now())
+	today, err := userToday(s.db, userID)
+	if err != nil {
+		return nil, err
+	}
+	periodStart, periodEnd := periodWindow(budget.Period, today)
 	rows, isPostgres, err := s.budgetSpend(userID, []string{budget.CategoryID}, periodStart, periodEnd)
 	if err != nil {
 		return nil, err
@@ -360,7 +364,10 @@ func (s *budgetService) GetActiveBudgetsProgress(userID string) ([]BudgetProgres
 		return []BudgetProgress{}, nil
 	}
 
-	now := time.Now()
+	today, err := userToday(s.db, userID)
+	if err != nil {
+		return nil, err
+	}
 	categoriesByPeriod := make(map[models.BudgetPeriod][]string)
 	for i := range budgets {
 		b := &budgets[i]
@@ -374,7 +381,7 @@ func (s *budgetService) GetActiveBudgetsProgress(userID string) ([]BudgetProgres
 	}
 	data := make(map[models.BudgetPeriod]*periodData, len(categoriesByPeriod))
 	for period, categoryIDs := range categoriesByPeriod {
-		periodStart, periodEnd := periodWindow(period, now)
+		periodStart, periodEnd := periodWindow(period, today)
 		rows, isPostgres, err := s.budgetSpend(userID, categoryIDs, periodStart, periodEnd)
 		if err != nil {
 			return nil, err

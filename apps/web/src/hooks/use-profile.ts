@@ -133,3 +133,27 @@ export function useSetBaseCurrency() {
     },
   });
 }
+
+/**
+ * Saves the time zone (`PATCH /profile {time_zone}`). It decides which month
+ * is the current one, so on success ALL queries are invalidated.
+ */
+export function useSetTimeZone() {
+  const queryClient = useQueryClient();
+  const { patchUser } = useAuth();
+
+  return useMutation({
+    mutationFn: async (timeZone: string) => {
+      const body: UpdateProfileSettingsRequest = { time_zone: timeZone };
+      const res = await apiClient.patch<ProfileResponse>(
+        "/api/v1/profile",
+        body
+      );
+      return res.user;
+    },
+    onSuccess: (user) => {
+      patchUser({ time_zone: user.time_zone });
+      void queryClient.invalidateQueries();
+    },
+  });
+}

@@ -178,9 +178,13 @@ func (s *investmentService) AddInvestment(userID string, p AddInvestmentParams) 
 	}
 
 	// Apply defaults for optional fields
-	txDate := time.Now()
+	var txDate time.Time
 	if p.Date != nil {
 		txDate = *p.Date
+	}
+	txDate, rateAt, err := dateOrUserToday(s.db, userID, txDate)
+	if err != nil {
+		return nil, err
 	}
 	txNotes := "Initial purchase"
 	if p.Notes != "" {
@@ -201,7 +205,7 @@ func (s *investmentService) AddInvestment(userID string, p AddInvestmentParams) 
 	if err != nil {
 		return nil, err
 	}
-	rate, err := s.tradeRate(base, normalizeCode(security.Currency), txDate, explicit, nil)
+	rate, err := s.tradeRate(base, normalizeCode(security.Currency), rateAt, explicit, nil)
 	if err != nil {
 		return nil, err
 	}

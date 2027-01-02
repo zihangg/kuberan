@@ -6,6 +6,7 @@ import { DefaultAccountSettings } from "@/components/settings/default-account-se
 import { DevicesCard } from "@/components/settings/devices-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { ReportingCurrencySettings } from "@/components/settings/reporting-currency-settings";
+import { TimeZoneSettings } from "@/components/settings/time-zone-settings";
 import { useAuth } from "@/hooks/use-auth";
 
 /** Settings > Profile and security (prototype `prefs-profile`). */
@@ -16,6 +17,7 @@ export function ProfileSettings() {
     <div className="space-y-4">
       <ProfileForm />
       <ReportingCurrencySettings />
+      <TimeZoneSettings />
       <DefaultAccountSettings />
       <DevicesCard />
       <div className="flex items-center justify-between gap-3">

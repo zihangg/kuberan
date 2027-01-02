@@ -32,7 +32,7 @@ definitions:
       account_id:
         type: string
       date:
-        description: optional, defaults to now
+        description: optional, defaults to the user's current day
         type: string
       fee:
         description: optional, defaults to 0
@@ -543,6 +543,8 @@ definitions:
       category_id:
         type: string
       date:
+        description: Date defaults to the user's current day (profile time_zone; UTC
+          when unset).
         type: string
       description:
         maxLength: 500
@@ -562,6 +564,8 @@ definitions:
       amount:
         type: integer
       date:
+        description: Date defaults to the user's current day (profile time_zone; UTC
+          when unset).
         type: string
       description:
         maxLength: 500
@@ -1343,6 +1347,13 @@ definitions:
       last_name:
         maxLength: 100
         type: string
+      time_zone:
+        description: |-
+          TimeZone is the IANA zone that decides the user's current day, for
+          transactions recorded without a date and for "this month".
+        example: Asia/Kuala_Lumpur
+        maxLength: 64
+        type: string
     type: object
   internal_handlers.UpdateReceivablesRequest:
     properties:
@@ -1456,6 +1467,11 @@ definitions:
           ResolvedPalette is the palette to render: the user's choice, else the
           server's DEFAULT_PALETTE, else catppuccin.
         example: catppuccin
+        type: string
+      time_zone:
+        description: TimeZone is the user's IANA time zone; empty when not known yet
+          (UTC).
+        example: Asia/Kuala_Lumpur
         type: string
     type: object
   internal_handlers.WriteLimitsResponse:
@@ -6820,7 +6836,7 @@ paths:
       - application/json
       description: 'Update the authenticated user''s profile: name, email (needs current_password),
         dashboard balance visibility, default transaction account, base currency,
-        appearance preferences (partial merge)'
+        time zone, appearance preferences (partial merge)'
       parameters:
       - description: Profile settings to update
         in: body

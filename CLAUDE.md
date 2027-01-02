@@ -187,6 +187,9 @@ The reporting currency (`users.base_currency`) is locked once the user has any n
 
 Non-monetary floats that remain as float64: `Investment.Quantity`, `SplitRatio`, `InterestRate`, `YieldToMaturity`, `CouponRate`. `CreditLimit` is int64 cents (not a float).
 
+### Transaction Dates
+A transaction's `date` is the user's calendar day stored as UTC midnight, and reports group by UTC day. Clients that know the day send it (web `toRFC3339`, MCP `requiredDate`). When a write has no date (the Telegram bot never sends one), and for "this month" in summaries, budgets and the typical month, services use `userToday` / `dateOrUserToday` (`internal/services/user_day.go`), never `time.Now()`. It reads `users.time_zone` (IANA name; `''` = not known yet, treated as UTC), which the web app fills from the browser once when empty and Settings > Profile edits. The bot gets the same day as `today` from `/internal/telegram/resolve`. Real instants (`created_at`, expiry, exchange-rate lookups) keep `time.Now()`.
+
 ### Database Migrations
 - Managed by golang-migrate, NOT GORM AutoMigrate
 - Files in `apps/api/migrations/` as numbered SQL pairs (`NNNNNN_description.up.sql` / `.down.sql`)
@@ -328,7 +331,7 @@ DELETE /api/v1/auth/sessions/:id
 
 # User
 GET    /api/v1/profile
-PATCH  /api/v1/profile               # name, email (needs current_password), hide_balances, default_account_id, base_currency (must be supported: 2-decimal, USD or has a USD rate), appearance (palette; partial merge)
+PATCH  /api/v1/profile               # name, email (needs current_password), hide_balances, default_account_id, base_currency (must be supported: 2-decimal, USD or has a USD rate), time_zone (IANA name), appearance (palette; partial merge)
 
 # Accounts
 POST   /api/v1/accounts/cash

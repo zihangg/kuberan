@@ -10,7 +10,7 @@ from telegram.ext import ConversationHandler
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from handlers import quick_add, receipts, spent, undo  # noqa: E402
+from handlers import quick_add, receipts, spent, summary, undo  # noqa: E402
 from handlers.recent import describe_transaction, parse_timestamp, recent_bot_transactions  # noqa: E402
 from handlers.transaction_flow import ACCOUNT, TXN_KEY, create_transaction_conversation  # noqa: E402
 
@@ -98,11 +98,12 @@ class FakeUserClient:
 
 
 class FakeAPI:
-    def __init__(self, user_client):
+    def __init__(self, user_client, **user_fields):
         self.user_client = user_client
+        self.user_fields = user_fields
 
     async def resolve_user(self, telegram_user_id):
-        return {"user_id": "u1", "auth_token": "tok", "default_currency": "MYR"}
+        return {"user_id": "u1", "auth_token": "tok", "default_currency": "MYR", **self.user_fields}
 
     async def record_activity(self, telegram_user_id):
         return None
@@ -677,6 +678,36 @@ def test_spent_command_requests_the_current_month():
     start, end = client.spending_range
     assert start.endswith("-01T00:00:00Z") and end.endswith("T23:59:59Z")
     assert "Spent in" in message.replies[-1].text
+
+
+@pytest.mark.parametrize("today, start, end, label", [
+    ("2027-01-01", "2027-01-01T00:00:00Z", "2027-01-31T23:59:59Z", "January 2027"),
+    ("2026-12-31", "2026-12-01T00:00:00Z", "2026-12-31T23:59:59Z", "December 2026"),
+])
+def test_spent_command_uses_the_users_month(today, start, end, label):
+    client = FakeUserClient()
+    client.spending = SPENDING
+    update, message = make_update("/spent")
+
+    run(spent.handle(FakeAPI(client, today=today))(update, make_context()))
+
+    assert client.spending_range == (start, end)
+    assert f"Spent in {label}" in message.replies[-1].text
+
+
+def test_summary_command_names_the_month_the_api_returned():
+    client = FakeUserClient()
+
+    async def get_monthly_summary(months=1):
+        return [{"month": "2027-01", "income": 0, "expenses": 1840, "currency": "MYR"}]
+
+    client.get_monthly_summary = get_monthly_summary
+    update, message = make_update("/summary")
+
+    run(summary.handle(FakeAPI(client))(update, make_context()))
+
+    assert "Monthly Summary - January 2027" in message.replies[-1].text
+    assert "RM 18.40" in message.replies[-1].text
 
 
 # --- 6.3 receipt photos -------------------------------------------------------

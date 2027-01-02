@@ -5,13 +5,15 @@ import "time"
 // User represents the user model in the database
 type User struct {
 	Base
-	Email               string        `gorm:"uniqueIndex;not null" json:"email"`
-	Password            string        `gorm:"not null" json:"-"`
-	FirstName           string        `json:"first_name"`
-	LastName            string        `json:"last_name"`
-	IsActive            bool          `gorm:"default:true" json:"is_active"`
-	HideBalances        bool          `gorm:"default:false" json:"hide_balances"`
-	BaseCurrency        string        `gorm:"size:3;not null;default:'MYR'" json:"base_currency"`
+	Email        string `gorm:"uniqueIndex;not null" json:"email"`
+	Password     string `gorm:"not null" json:"-"`
+	FirstName    string `json:"first_name"`
+	LastName     string `json:"last_name"`
+	IsActive     bool   `gorm:"default:true" json:"is_active"`
+	HideBalances bool   `gorm:"default:false" json:"hide_balances"`
+	BaseCurrency string `gorm:"size:3;not null;default:'MYR'" json:"base_currency"`
+	// TimeZone is an IANA zone name; empty means unknown, treated as UTC.
+	TimeZone            string        `gorm:"size:64;not null;default:''" json:"time_zone"`
 	DefaultAccountID    *string       `gorm:"type:uuid" json:"default_account_id"`
 	Appearance          Appearance    `gorm:"not null;default:'{}'" json:"appearance"`
 	FailedLoginAttempts int           `gorm:"default:0" json:"-"`

@@ -9,7 +9,7 @@ from utils.formatting import display_icon, format_currency
 RECENT_WINDOW = timedelta(minutes=10)
 # The list endpoint cannot filter by source, so the newest page is fetched and
 # filtered here. Entries made in the last 10 minutes are always near the top
-# (the API sorts by date, which the bot leaves at "now").
+# (the API sorts by date, then creation time, and dates the bot's entries today).
 RECENT_PAGE_SIZE = 50
 
 BOT_SOURCE = "telegram"

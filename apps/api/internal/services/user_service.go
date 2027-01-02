@@ -532,6 +532,7 @@ type ProfileSettingsUpdate struct {
 	SetDefaultAccount bool
 	DefaultAccountID  *string
 	BaseCurrency      *string
+	TimeZone          *string
 	FirstName         *string
 	LastName          *string
 	Email             *string
@@ -573,6 +574,13 @@ func (s *userService) UpdateProfileSettings(userID string, update ProfileSetting
 			return err
 		}
 		changes["base_currency"] = code
+	}
+	if update.TimeZone != nil {
+		zone, err := validateTimeZone(*update.TimeZone)
+		if err != nil {
+			return err
+		}
+		changes["time_zone"] = zone
 	}
 	if update.FirstName != nil {
 		changes["first_name"] = strings.TrimSpace(*update.FirstName)
