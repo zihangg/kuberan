@@ -80,8 +80,9 @@ func (s *transactionService) CreateTransaction(
 	if transactionType == models.TransactionTypeOpeningBalance {
 		return nil, apperrors.ErrInvalidTransactionType
 	}
-	if date.IsZero() {
-		date = time.Now()
+	date, _, err = dateOrUserToday(s.db, userID, date)
+	if err != nil {
+		return nil, err
 	}
 	if categoryID != nil && *categoryID == "" {
 		categoryID = nil
@@ -153,8 +154,9 @@ func (s *transactionService) CreateTransfer(
 		return nil, err
 	}
 
-	if date.IsZero() {
-		date = time.Now()
+	date, rateAt, err := dateOrUserToday(s.db, userID, date)
+	if err != nil {
+		return nil, err
 	}
 
 	var result *models.Transaction
@@ -174,7 +176,7 @@ func (s *transactionService) CreateTransfer(
 			return txErr
 		}
 
-		stored, txErr := s.resolveToAmount(fromAccount, toAccount, amount, toAmount, date)
+		stored, txErr := s.resolveToAmount(fromAccount, toAccount, amount, toAmount, rateAt)
 		if txErr != nil {
 			return txErr
 		}
@@ -991,16 +993,19 @@ func deleteReceivablesOfExpense(tx *gorm.DB, userID, transactionID string) error
 }
 
 // GetMonthlySummary returns monthly income and expense totals for the last N
-// months (1..24), oldest first, with empty months zero-filled. All months are
-// read in a single grouped query.
+// months (1..24) up to the user's current month, oldest first, with empty
+// months zero-filled. All months are read in a single grouped query.
 func (s *transactionService) GetMonthlySummary(userID string, months int) ([]MonthlySummaryItem, error) {
 	if months < minSummaryMonths || months > maxSummaryMonths {
 		return nil, apperrors.WithMessage(apperrors.ErrInvalidInput,
 			fmt.Sprintf("months must be between %d and %d", minSummaryMonths, maxSummaryMonths))
 	}
 
-	now := time.Now()
-	startMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -(months - 1), 0)
+	today, err := userToday(s.db, userID)
+	if err != nil {
+		return nil, err
+	}
+	startMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -(months - 1), 0)
 	rangeEnd := startMonth.AddDate(0, months, 0).Add(-time.Nanosecond)
 
 	base, err := userBaseCurrency(s.db, userID)

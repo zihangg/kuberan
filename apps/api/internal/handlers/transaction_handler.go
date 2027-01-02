@@ -32,8 +32,9 @@ type CreateTransactionRequest struct {
 	Type        models.TransactionType `json:"type" binding:"required,transaction_type"`
 	Amount      int64                  `json:"amount" binding:"required,gt=0"`
 	Description string                 `json:"description" binding:"max=500"`
-	Date        *string                `json:"date"`
-	Notes       string                 `json:"notes" binding:"max=2000"`
+	// Date defaults to the user's current day (profile time_zone; UTC when unset).
+	Date  *string `json:"date"`
+	Notes string  `json:"notes" binding:"max=2000"`
 }
 
 // TransactionResponse represents a transaction in the response
@@ -78,9 +79,6 @@ func (h *TransactionHandler) CreateTransaction(c *gin.Context) {
 	if err != nil {
 		respondWithError(c, err)
 		return
-	}
-	if transactionDate.IsZero() {
-		transactionDate = time.Now()
 	}
 
 	transaction, err := h.transactionService.CreateTransaction(
@@ -170,10 +168,11 @@ type CreateTransferRequest struct {
 	Amount        int64  `json:"amount" binding:"required,gt=0"`
 	// ToAmount is the amount arriving in the destination account, in its
 	// currency. Required when the two accounts' currencies differ.
-	ToAmount    *int64  `json:"to_amount" binding:"omitempty,gt=0"`
-	Description string  `json:"description" binding:"max=500"`
-	Date        *string `json:"date"`
-	Notes       string  `json:"notes" binding:"max=2000"`
+	ToAmount    *int64 `json:"to_amount" binding:"omitempty,gt=0"`
+	Description string `json:"description" binding:"max=500"`
+	// Date defaults to the user's current day (profile time_zone; UTC when unset).
+	Date  *string `json:"date"`
+	Notes string  `json:"notes" binding:"max=2000"`
 }
 
 // CreateTransfer handles the creation of a transfer between two accounts
@@ -207,9 +206,6 @@ func (h *TransactionHandler) CreateTransfer(c *gin.Context) {
 	if err != nil {
 		respondWithError(c, err)
 		return
-	}
-	if transferDate.IsZero() {
-		transferDate = time.Now()
 	}
 
 	transaction, err := h.transactionService.CreateTransfer(

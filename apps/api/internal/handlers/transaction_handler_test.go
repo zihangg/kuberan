@@ -410,6 +410,27 @@ func TestTransactionHandler_CreateTransfer(t *testing.T) {
 	})
 }
 
+// The service picks the user's day, so the handler must not fill in its own.
+func TestTransactionHandler_OmittedDateReachesTheServiceAsZero(t *testing.T) {
+	dates := []time.Time{}
+	svc := &mockTransactionService{
+		createTransactionFn: func(_, _ string, _ *string, _ models.TransactionType, _ int64, _ string, date time.Time) (*models.Transaction, error) {
+			dates = append(dates, date)
+			return &models.Transaction{}, nil
+		},
+		createTransferFn: func(_, _, _ string, _ int64, _ *int64, _ string, date time.Time) (*models.Transaction, error) {
+			dates = append(dates, date)
+			return &models.Transaction{}, nil
+		},
+	}
+	r := setupTransactionRouter(NewTransactionHandler(svc, &mockAuditService{}))
+	doRequest(r, "POST", "/transactions", `{"account_id":"a","type":"expense","amount":100}`)
+	doRequest(r, "POST", "/transactions/transfer", `{"from_account_id":"a","to_account_id":"b","amount":100}`)
+	if len(dates) != 2 || !dates[0].IsZero() || !dates[1].IsZero() {
+		t.Errorf("dates = %v, want two zero times", dates)
+	}
+}
+
 func TestTransactionHandler_GetAccountTransactions(t *testing.T) {
 	t.Run("returns 200 with paginated transactions", func(t *testing.T) {
 		now := time.Now()

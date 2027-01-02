@@ -162,10 +162,9 @@ func TestAddInvestment(t *testing.T) {
 		account := testutil.CreateTestInvestmentAccount(t, db, user.ID)
 		sec := testutil.CreateTestSecurity(t, db)
 
-		beforeCreate := time.Now().Add(-time.Second)
+		freezeNow(t, "2027-01-02T10:00:00Z")
 		inv, err := svc.AddInvestment(user.ID, AddInvestmentParams{AccountID: account.ID, SecurityID: sec.ID, Quantity: 10.0, PurchasePrice: 15000})
 		testutil.AssertNoError(t, err)
-		afterCreate := time.Now().Add(time.Second)
 
 		// CostBasis = 10 * 15000 + 0 = 150000
 		if inv.CostBasis != 150000 {
@@ -181,9 +180,7 @@ func TestAddInvestment(t *testing.T) {
 		if buyTx.Notes != "Initial purchase" {
 			t.Errorf("expected notes 'Initial purchase', got %q", buyTx.Notes)
 		}
-		if buyTx.Date.Before(beforeCreate) || buyTx.Date.After(afterCreate) {
-			t.Errorf("expected date near now, got %v", buyTx.Date)
-		}
+		assertDay(t, "buy", buyTx.Date, "2027-01-02")
 	})
 }
 

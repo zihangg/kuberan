@@ -94,13 +94,17 @@ func (s *accountService) CreateCashAccount(userID, name, description, currency s
 		}
 
 		if initialBalance > 0 {
+			today, err := userToday(tx, userID)
+			if err != nil {
+				return err
+			}
 			transaction := &models.Transaction{
 				UserID:      userID,
 				AccountID:   account.ID,
 				Type:        models.TransactionTypeOpeningBalance,
 				Amount:      initialBalance,
 				Description: "Initial balance",
-				Date:        time.Now(),
+				Date:        today,
 				Source:      models.TransactionSourceSystem,
 			}
 			if err := tx.Create(transaction).Error; err != nil {
@@ -213,13 +217,17 @@ func (s *accountService) CreateCreditCardAccountWithParams(userID string, params
 		}
 
 		if currentBalance > 0 {
+			today, err := userToday(tx, userID)
+			if err != nil {
+				return err
+			}
 			opening := &models.Transaction{
 				UserID:      userID,
 				AccountID:   account.ID,
 				Type:        models.TransactionTypeOpeningBalance,
 				Amount:      currentBalance,
 				Description: "Initial balance",
-				Date:        time.Now(),
+				Date:        today,
 				Source:      models.TransactionSourceSystem,
 			}
 			if err := tx.Create(opening).Error; err != nil {
@@ -284,13 +292,17 @@ func (s *accountService) CreateDebtAccount(userID string, params CreateDebtParam
 			return apperrors.Wrap(apperrors.ErrInternalServer, err)
 		}
 		if params.AmountOwed > 0 {
+			today, err := userToday(tx, userID)
+			if err != nil {
+				return err
+			}
 			opening := &models.Transaction{
 				UserID:      userID,
 				AccountID:   account.ID,
 				Type:        models.TransactionTypeOpeningBalance,
 				Amount:      params.AmountOwed,
 				Description: "Initial balance",
-				Date:        time.Now(),
+				Date:        today,
 				Source:      models.TransactionSourceSystem,
 			}
 			if err := tx.Create(opening).Error; err != nil {
@@ -969,6 +981,11 @@ func (s *accountService) CloseFixedDeposit(userID, accountID string, params Clos
 			"destination account currency must match the fixed deposit currency")
 	}
 
+	closedOn, err := userToday(s.db, userID)
+	if err != nil {
+		return nil, err
+	}
+
 	// --- compute interest ---
 	var grossInterest int64
 	switch {
@@ -988,7 +1005,7 @@ func (s *accountService) CloseFixedDeposit(userID, accountID string, params Clos
 			details.Principal,
 			fdAccount.InterestRate,
 			details.StartDate,
-			time.Now(),
+			closedOn,
 		)
 	}
 
@@ -1036,7 +1053,7 @@ func (s *accountService) CloseFixedDeposit(userID, accountID string, params Clos
 			Type:        models.TransactionTypeTransfer,
 			Amount:      principal,
 			Description: "Fixed deposit closure - principal return",
-			Date:        time.Now(),
+			Date:        closedOn,
 			Source:      models.TransactionSourceSystem,
 		}
 		if txErr := tx.Create(transferTx).Error; txErr != nil {
@@ -1063,7 +1080,7 @@ func (s *accountService) CloseFixedDeposit(userID, accountID string, params Clos
 				Type:        models.TransactionTypeIncome,
 				Amount:      netInterest,
 				Description: "Fixed deposit interest - " + fdAccount.Name,
-				Date:        time.Now(),
+				Date:        closedOn,
 				Source:      models.TransactionSourceSystem,
 			}
 			if txErr := tx.Create(interestTx).Error; txErr != nil {

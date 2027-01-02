@@ -30,7 +30,7 @@ type AddInvestmentRequest struct {
 	Quantity      float64    `json:"quantity" binding:"required,gt=0,lte=1e15"`
 	PurchasePrice int64      `json:"purchase_price" binding:"required,gt=0,lte=100000000000000"`
 	WalletAddress string     `json:"wallet_address,omitempty"`
-	Date          *time.Time `json:"date"`                                    // optional, defaults to now
+	Date          *time.Time `json:"date"`                                    // optional, defaults to the user's current day
 	Fee           int64      `json:"fee" binding:"gte=0,lte=100000000000000"` // optional, defaults to 0
 	Notes         string     `json:"notes" binding:"max=500"`                 // optional, defaults to "Initial purchase"
 	FXRate        string     `json:"fx_rate" binding:"max=32"`                // optional decimal string: security currency -> base rate of the trade

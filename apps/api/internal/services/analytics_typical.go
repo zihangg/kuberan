@@ -70,7 +70,7 @@ func NewTypicalService(db *gorm.DB, fxs FXServicer) TypicalServicer {
 }
 
 // GetTypical implements TypicalServicer. The window is the `months` complete
-// UTC months before the current one, shortened to start at the month of the
+// months before the user's current one, shortened to start at the month of the
 // user's first income or expense inside it. Totals come from periodTotals (so
 // opening balances are excluded and every group converts at its own day's
 // rate); categories come from categoryDayTotals.
@@ -91,8 +91,11 @@ func (s *typicalService) GetTypical(userID string, months int) (*Typical, error)
 		Unconverted:     []UnconvertedAmount{},
 	}
 
-	now := time.Now().UTC()
-	thisMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	today, err := userToday(s.db, userID)
+	if err != nil {
+		return nil, err
+	}
+	thisMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
 	windowStart := thisMonth.AddDate(0, -months, 0)
 	windowEnd := thisMonth.Add(-time.Nanosecond)
 

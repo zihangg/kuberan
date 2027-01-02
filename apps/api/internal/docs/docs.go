@@ -4727,7 +4727,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Update the authenticated user's profile: name, email (needs current_password), dashboard balance visibility, default transaction account, base currency, appearance preferences (partial merge)",
+                "description": "Update the authenticated user's profile: name, email (needs current_password), dashboard balance visibility, default transaction account, base currency, time zone, appearance preferences (partial merge)",
                 "consumes": [
                     "application/json"
                 ],
@@ -7678,7 +7678,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "date": {
-                    "description": "optional, defaults to now",
+                    "description": "optional, defaults to the user's current day",
                     "type": "string"
                 },
                 "fee": {
@@ -8389,6 +8389,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "date": {
+                    "description": "Date defaults to the user's current day (profile time_zone; UTC when unset).",
                     "type": "string"
                 },
                 "description": {
@@ -8416,6 +8417,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "date": {
+                    "description": "Date defaults to the user's current day (profile time_zone; UTC when unset).",
                     "type": "string"
                 },
                 "description": {
@@ -9468,6 +9470,12 @@ const docTemplate = `{
                 "last_name": {
                     "type": "string",
                     "maxLength": 100
+                },
+                "time_zone": {
+                    "description": "TimeZone is the IANA zone that decides the user's current day, for\ntransactions recorded without a date and for \"this month\".",
+                    "type": "string",
+                    "maxLength": 64,
+                    "example": "Asia/Kuala_Lumpur"
                 }
             }
         },
@@ -9628,6 +9636,11 @@ const docTemplate = `{
                     "description": "ResolvedPalette is the palette to render: the user's choice, else the\nserver's DEFAULT_PALETTE, else catppuccin.",
                     "type": "string",
                     "example": "catppuccin"
+                },
+                "time_zone": {
+                    "description": "TimeZone is the user's IANA time zone; empty when not known yet (UTC).",
+                    "type": "string",
+                    "example": "Asia/Kuala_Lumpur"
                 }
             }
         },

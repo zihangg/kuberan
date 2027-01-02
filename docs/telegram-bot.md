@@ -78,6 +78,16 @@ the bot out: unlink it explicitly if a phone is lost.
 Tips: amounts can have decimals (`50.50`). While recording, you can create a new
 category or account on the spot, including a parent category and an emoji icon.
 
+### Which day an entry is saved under
+
+The bot saves an entry under today's date in **your** time zone, which is in
+**Settings > Profile & security > Time zone**. The web app fills it in from
+your browser the first time you open it, and never changes it after that, so
+update it there if you move. `/spent`, `/summary` and `/budgets` use the same
+zone to decide when a new month starts. Until a zone is saved, the day is the
+UTC day: if you linked the bot before this setting existed, open the web app
+once.
+
 ### Reminders
 
 Once linked, the bot messages you when a credit card or loan payment is due and

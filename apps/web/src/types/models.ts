@@ -24,6 +24,8 @@ export interface User {
   default_account_id: string | null; // account preselected for new transactions
   /** ISO 4217 reporting currency aggregates are converted to. */
   base_currency: string;
+  /** IANA time zone deciding the user's "today"; "" when not known yet. */
+  time_zone?: string;
   /** UI preferences; a missing key means "default". */
   appearance?: Appearance;
   /** The palette to render: the user's choice, else the server default. */

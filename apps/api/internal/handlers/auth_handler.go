@@ -99,6 +99,8 @@ type UserResponse struct {
 	LastName  string `json:"last_name"`
 	// BaseCurrency is the ISO 4217 currency the user's aggregates are reported in.
 	BaseCurrency string `json:"base_currency"`
+	// TimeZone is the user's IANA time zone; empty when not known yet (UTC).
+	TimeZone string `json:"time_zone" example:"Asia/Kuala_Lumpur"`
 	// Appearance holds the user's UI preferences; a missing key means default.
 	Appearance models.Appearance `json:"appearance"`
 	// ResolvedPalette is the palette to render: the user's choice, else the
@@ -428,6 +430,7 @@ func (h *AuthHandler) userPayload(user *models.User) gin.H {
 		"hide_balances":      user.HideBalances,
 		"default_account_id": user.DefaultAccountID,
 		"base_currency":      user.BaseCurrency,
+		"time_zone":          user.TimeZone,
 		"appearance":         user.Appearance,
 		"resolved_palette":   appearance.Resolve(user.Appearance.Palette, h.defaultPalette),
 		"last_login_at":      user.LastLoginAt,
@@ -444,6 +447,9 @@ type UpdateProfileSettingsRequest struct {
 	// BaseCurrency sets the currency aggregates are reported in (ISO 4217,
 	// upper-case). It must be a supported currency with an exchange rate to USD.
 	BaseCurrency *string `json:"base_currency" binding:"omitempty,iso4217"`
+	// TimeZone is the IANA zone that decides the user's current day, for
+	// transactions recorded without a date and for "this month".
+	TimeZone *string `json:"time_zone" binding:"omitempty,max=64" example:"Asia/Kuala_Lumpur"`
 	// FirstName and LastName replace the user's names (empty clears).
 	FirstName *string `json:"first_name" binding:"omitempty,max=100"`
 	LastName  *string `json:"last_name" binding:"omitempty,max=100"`
@@ -475,7 +481,7 @@ func (o *optionalString) UnmarshalJSON(data []byte) error {
 
 // UpdateProfileSettings updates the authenticated user's profile settings.
 // @Summary     Update profile settings
-// @Description Update the authenticated user's profile: name, email (needs current_password), dashboard balance visibility, default transaction account, base currency, appearance preferences (partial merge)
+// @Description Update the authenticated user's profile: name, email (needs current_password), dashboard balance visibility, default transaction account, base currency, time zone, appearance preferences (partial merge)
 // @Tags        user
 // @Accept      json
 // @Produce     json
@@ -501,10 +507,10 @@ func (h *AuthHandler) UpdateProfileSettings(c *gin.Context) {
 		return
 	}
 
-	if req.HideBalances == nil && !req.DefaultAccountID.Set && req.BaseCurrency == nil &&
+	if req.HideBalances == nil && !req.DefaultAccountID.Set && req.BaseCurrency == nil && req.TimeZone == nil &&
 		req.FirstName == nil && req.LastName == nil && req.Email == nil && req.Appearance.IsEmpty() {
 		respondWithError(c, apperrors.WithMessage(apperrors.ErrInvalidInput,
-			"at least one of hide_balances, default_account_id, base_currency, first_name, last_name, email or appearance is required"))
+			"at least one of hide_balances, default_account_id, base_currency, time_zone, first_name, last_name, email or appearance is required"))
 		return
 	}
 
@@ -512,6 +518,7 @@ func (h *AuthHandler) UpdateProfileSettings(c *gin.Context) {
 		HideBalances:      req.HideBalances,
 		SetDefaultAccount: req.DefaultAccountID.Set,
 		BaseCurrency:      req.BaseCurrency,
+		TimeZone:          req.TimeZone,
 		FirstName:         req.FirstName,
 		LastName:          req.LastName,
 		Email:             req.Email,
@@ -548,6 +555,9 @@ func (h *AuthHandler) UpdateProfileSettings(c *gin.Context) {
 	}
 	if update.SetDefaultAccount {
 		changes["default_account_id"] = update.DefaultAccountID
+	}
+	if update.TimeZone != nil {
+		changes["time_zone"] = strings.TrimSpace(*update.TimeZone)
 	}
 	if update.FirstName != nil {
 		changes["first_name"] = strings.TrimSpace(*update.FirstName)

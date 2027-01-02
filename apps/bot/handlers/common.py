@@ -1,5 +1,6 @@
 """Shared helpers for bot handlers."""
 import logging
+from datetime import date, datetime, timezone
 from typing import Any, Dict, Optional
 
 import httpx
@@ -25,6 +26,18 @@ def describe_error(e: BaseException) -> str:
     if isinstance(e, httpx.HTTPStatusError):
         return f"HTTP {e.response.status_code}"
     return type(e).__name__
+
+
+def user_today(user_data: Dict[str, Any]) -> date:
+    """The user's current calendar day, from the resolved Telegram user.
+
+    The API works it out from the time zone in the user's profile. An API
+    without the field leaves the UTC day.
+    """
+    try:
+        return date.fromisoformat(user_data["today"])
+    except (KeyError, TypeError, ValueError):
+        return datetime.now(timezone.utc).date()
 
 
 async def get_base_currency(user_client: UserAPIClient) -> str:

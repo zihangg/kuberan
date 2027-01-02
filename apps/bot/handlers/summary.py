@@ -19,8 +19,7 @@ def handle(api_client: KuberanAPIClient):
         try:
             user_client = api_client.for_user(user_data['auth_token'])
 
-            # Get current month summary
-            now = datetime.now()
+            # The API decides which month is the current one for this user.
             summary = await user_client.get_monthly_summary(months=1)
 
             if not summary:
@@ -42,7 +41,7 @@ def handle(api_client: KuberanAPIClient):
 
             # The month's totals are in the item's currency (the base currency).
             currency = item.get('currency') or await get_base_currency(user_client)
-            month_name = now.strftime("%B %Y")
+            month_name = datetime.strptime(item['month'], "%Y-%m").strftime("%B %Y")
 
             message = f"📈 <b>Monthly Summary - {esc(month_name)}</b>\n\n"
             message += f"💰 Income: {esc(format_currency(income, currency))}\n"

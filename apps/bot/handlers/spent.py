@@ -1,8 +1,8 @@
 """/spent: this month's spending by category, in the base currency."""
 import calendar
 import logging
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple
+from datetime import date
+from typing import Any, Dict, Tuple
 
 import httpx
 from telegram import Update
@@ -10,7 +10,7 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from api_client import KuberanAPIClient
-from handlers.common import describe_error, get_base_currency, resolve_linked_user
+from handlers.common import describe_error, get_base_currency, resolve_linked_user, user_today
 from utils.formatting import display_icon, esc, format_currency
 
 logger = logging.getLogger(__name__)
@@ -18,13 +18,16 @@ logger = logging.getLogger(__name__)
 MAX_LISTED_CATEGORIES = 12
 
 
-def month_bounds(now: Optional[datetime] = None) -> Tuple[str, str]:
-    """RFC 3339 start and end of the current (UTC) month, as the API expects."""
-    now = now or datetime.now(timezone.utc)
-    last_day = calendar.monthrange(now.year, now.month)[1]
+def month_bounds(day: date) -> Tuple[str, str]:
+    """RFC 3339 start and end of the month of ``day``, as the API expects.
+
+    Transactions are dated by the user's calendar day at UTC midnight, so the
+    bounds are in UTC while ``day`` is the user's own day.
+    """
+    last_day = calendar.monthrange(day.year, day.month)[1]
     return (
-        f"{now.year:04d}-{now.month:02d}-01T00:00:00Z",
-        f"{now.year:04d}-{now.month:02d}-{last_day:02d}T23:59:59Z",
+        f"{day.year:04d}-{day.month:02d}-01T00:00:00Z",
+        f"{day.year:04d}-{day.month:02d}-{last_day:02d}T23:59:59Z",
     )
 
 
@@ -78,12 +81,12 @@ def handle(api_client: KuberanAPIClient):
 
         try:
             user_client = api_client.for_user(user_data["auth_token"])
-            now = datetime.now(timezone.utc)
-            from_date, to_date = month_bounds(now)
+            today = user_today(user_data)
+            from_date, to_date = month_bounds(today)
             data = await user_client.get_spending_by_category(from_date, to_date)
             base_currency = data.get("currency") or await get_base_currency(user_client)
             await update.message.reply_text(
-                format_spent_message(data, now.strftime("%B %Y"), base_currency),
+                format_spent_message(data, today.strftime("%B %Y"), base_currency),
                 parse_mode=ParseMode.HTML,
             )
         except httpx.HTTPError as e:

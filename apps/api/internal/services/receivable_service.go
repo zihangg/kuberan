@@ -150,9 +150,9 @@ func (s *receivableService) CreateSharedExpense(userID string, in CreateSharedEx
 		return nil, err
 	}
 
-	date := in.Date
-	if date.IsZero() {
-		date = time.Now()
+	date, _, err := dateOrUserToday(s.db, userID, in.Date)
+	if err != nil {
+		return nil, err
 	}
 
 	categoryID := in.CategoryID
@@ -435,9 +435,9 @@ func (s *receivableService) Settle(userID, receivableID string, in SettleInput) 
 			return apperrors.Wrap(apperrors.ErrInternalServer, txErr)
 		}
 
-		date := in.Date
-		if date.IsZero() {
-			date = time.Now()
+		date, rateAt, txErr := dateOrUserToday(tx, userID, in.Date)
+		if txErr != nil {
+			return txErr
 		}
 
 		// The receivable is in the currency of its expense's account; the
@@ -446,7 +446,7 @@ func (s *receivableService) Settle(userID, receivableID string, in SettleInput) 
 		if txErr != nil {
 			return txErr
 		}
-		credit, stored, txErr := s.resolveAccountAmount(recCurrency, account.Currency, in, date)
+		credit, stored, txErr := s.resolveAccountAmount(recCurrency, account.Currency, in, rateAt)
 		if txErr != nil {
 			return txErr
 		}

@@ -35,6 +35,8 @@ type TelegramUserAuth struct {
 	Email           string `json:"email"`
 	AuthToken       string `json:"auth_token"`
 	DefaultCurrency string `json:"default_currency"`
+	// Today is the user's current calendar day (YYYY-MM-DD) in their time zone.
+	Today string `json:"today"`
 }
 
 // TelegramServicer defines the contract for Telegram-related business logic.
@@ -608,7 +610,7 @@ type AddInvestmentParams struct {
 	Quantity      float64
 	PurchasePrice int64
 	WalletAddress string
-	Date          *time.Time // optional, defaults to now
+	Date          *time.Time // optional, defaults to the user's current day
 	Fee           int64
 	Notes         string // optional, defaults to "Initial purchase"
 	// FXRate optionally overrides the security-currency to base rate of the
@@ -920,7 +922,7 @@ type CreateSharedExpenseInput struct {
 	CategoryID     *string
 	Amount         int64
 	Description    string
-	Date           time.Time // zero means now
+	Date           time.Time // zero means the user's current day
 	Kind           models.ReceivableKind
 	Mode           ShareMode
 	Counterparties []SharedCounterpartyInput
@@ -946,7 +948,7 @@ type UpdateReceivablesInput struct {
 type SettleInput struct {
 	AccountID         string
 	Amount            int64
-	Date              time.Time // zero means now
+	Date              time.Time // zero means the user's current day
 	Description       string    // empty means the default "Repayment from {name}: {expense}"
 	WriteOffRemainder bool
 	// AccountAmount is the amount credited to the account, in the account's
